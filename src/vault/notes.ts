@@ -298,6 +298,14 @@ export async function createNote(
   tags?: string
 ): Promise<{ success: boolean; path?: string; error?: string }> {
   name = ensureMarkdownExtensionIfMissing(name);
+  // Models often put the whole path in `name` ("skills/x/SKILL.md"); treat its
+  // directory part as (a subfolder of) the folder so missing parents get created.
+  const nameSlash = name.lastIndexOf("/");
+  if (nameSlash >= 0) {
+    const nameFolder = name.slice(0, nameSlash).replace(/^\/+/, "");
+    name = name.slice(nameSlash + 1);
+    folder = [folder?.replace(/\/+$/, ""), nameFolder].filter(Boolean).join("/") || undefined;
+  }
 
   // Obsidian keeps dot-folders (e.g. ".skills") out of its Vault index, so
   // ask the adapter too before deciding a folder or file does not exist.

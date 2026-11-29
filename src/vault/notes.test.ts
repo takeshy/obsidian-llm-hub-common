@@ -479,3 +479,26 @@ describe("createNote in a dot-folder", () => {
     expect(created).toEqual([".skills/my-profile/SYSTEM.md", ".skills/my-profile/SKILL 1.md"]);
   });
 });
+
+describe("createNote with a path in the name", () => {
+  it("creates the missing parent folders", async () => {
+    const { createNote } = await import("./notes.js");
+    const created: string[] = [];
+    const createFolder = vi.fn();
+    const app = {
+      vault: {
+        getAbstractFileByPath: () => null,
+        getAllLoadedFiles: () => [],
+        getAllFolders: () => [],
+        createFolder,
+        create: (path: string) => { created.push(path); return Promise.resolve(); },
+        adapter: { exists: () => Promise.resolve(false) },
+      },
+    } as unknown as App;
+    expect(await createNote(app, "skills/my-profile/SKILL.md", "x")).toEqual({ success: true, path: "skills/my-profile/SKILL.md" });
+    expect(createFolder).toHaveBeenCalledWith("skills/my-profile");
+    expect((await createNote(app, "references/notes", "y", "skills/my-profile/")).path).toBe("skills/my-profile/references/notes.md");
+    expect(createFolder).toHaveBeenLastCalledWith("skills/my-profile/references");
+    expect(created).toEqual(["skills/my-profile/SKILL.md", "skills/my-profile/references/notes.md"]);
+  });
+});
