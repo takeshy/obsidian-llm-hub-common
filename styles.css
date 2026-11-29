@@ -379,13 +379,44 @@ button.chat-ui-speech-btn {
   margin-left: 0;
 }
 
+/* Fork sits before copy on user messages and, like it, shows on hover. */
+button.chat-ui-fork-btn {
+  --icon-color: currentColor;
+  --icon-color-hover: currentColor;
+  --icon-opacity: 1;
+  --icon-opacity-hover: 1;
+  box-shadow: none;
+  height: auto;
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 3px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.chat-ui-message:hover .chat-ui-fork-btn {
+  opacity: 1;
+}
+
+.chat-ui-fork-btn + .chat-ui-copy-btn {
+  margin-left: 0;
+}
+
 .chat-ui-message-user .chat-ui-copy-btn,
-.chat-ui-message-user .chat-ui-speech-btn {
+.chat-ui-message-user .chat-ui-speech-btn,
+.chat-ui-message-user .chat-ui-fork-btn {
   color: var(--text-on-accent);
 }
 
 .chat-ui-message-user .chat-ui-copy-btn:hover,
-.chat-ui-message-user .chat-ui-speech-btn:hover {
+.chat-ui-message-user .chat-ui-speech-btn:hover,
+.chat-ui-message-user .chat-ui-fork-btn:hover {
   color: var(--text-on-accent);
   background: rgba(255, 255, 255, 0.2);
 }

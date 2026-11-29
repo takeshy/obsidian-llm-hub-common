@@ -1170,4 +1170,5 @@ export const it = {
   "welcome.fileSkill.enabled": "La skill {{skill}} è attiva",
   "chipSelector.filter": "Filtra…",
   "chipSelector.noMatches": "Nessuna corrispondenza",
+  "message.forkFromHere": "Dirama una nuova chat da qui",
 };

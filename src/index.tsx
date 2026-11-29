@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode, type Ref, type TextareaHTMLAttributes, type MouseEvent } from "react";
-import { BookOpen, LayoutDashboard, Plus, Sparkles, Copy, Check, Send, StopCircle, Loader2, ChevronUp, ChevronDown, ChevronsUp, ChevronsDown, Database, Wrench, X, Paperclip, FileText, Maximize2, Minimize2, Volume2, Mic } from "lucide-react";
+import { BookOpen, LayoutDashboard, Plus, Sparkles, Copy, Check, Send, StopCircle, Loader2, ChevronUp, ChevronDown, ChevronsUp, ChevronsDown, Database, Wrench, X, Paperclip, FileText, Maximize2, Minimize2, Volume2, Mic, GitBranch } from "lucide-react";
 
 export interface ChatMessage {
   role: string;
@@ -112,9 +112,11 @@ export interface MessageBubbleProps extends StyleProps {
   roleLabel: ReactNode; timeLabel: string; copied: boolean; copyLabel: string; onCopy: () => void;
   /** Read this message aloud, or stop it mid-sentence while it is speaking. */
   speech?: { speaking: boolean; readLabel: string; stopLabel: string; onRead: () => void; onStop: () => void };
+  /** Start a new chat from this message: the history before it carries over. */
+  fork?: { label: string; onFork: () => void };
   children: ReactNode;
 }
-export function MessageBubble({ classPrefix: p, isUser, isStreaming, roleLabel, timeLabel, copied, copyLabel, onCopy, speech, children }: MessageBubbleProps) {
+export function MessageBubble({ classPrefix: p, isUser, isStreaming, roleLabel, timeLabel, copied, copyLabel, onCopy, speech, fork, children }: MessageBubbleProps) {
   return <div className={`${p}-message ${p}-message-${isUser ? "user" : "assistant"} ${isStreaming ? `${p}-message-streaming` : ""}`}>
     <div className={`${p}-message-header`}>
       <span className={`${p}-message-role`}>{roleLabel}</span>
@@ -125,6 +127,7 @@ export function MessageBubble({ classPrefix: p, isUser, isStreaming, roleLabel, 
         title={speech.speaking ? speech.stopLabel : speech.readLabel}>
         {speech.speaking ? <StopCircle size={14} /> : <Volume2 size={14} />}
       </button>}
+      {!isStreaming && fork && <button type="button" className={`${p}-fork-btn clickable-icon`} onClick={fork.onFork} title={fork.label} aria-label={fork.label}><GitBranch size={14} /></button>}
       {!isStreaming && <button type="button" className={`${p}-copy-btn clickable-icon`} onClick={onCopy} title={copyLabel}>{copied ? <Check size={14} /> : <Copy size={14} />}</button>}
     </div>
     {children}

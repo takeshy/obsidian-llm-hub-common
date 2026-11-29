@@ -1170,4 +1170,5 @@ export const de = {
   "welcome.fileSkill.enabled": "Skill {{skill}} ist aktiv",
   "chipSelector.filter": "Filtern…",
   "chipSelector.noMatches": "Keine Treffer",
+  "message.forkFromHere": "Ab hier in einen neuen Chat verzweigen",
 };

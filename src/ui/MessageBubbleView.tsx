@@ -45,6 +45,8 @@ interface MessageBubbleProps {
   formatModelName?: (model: string) => string;
   /** Reveals a workflow in the host's own workflow panel, when it has one. */
   onOpenWorkflow?: (path: string) => void | Promise<void>;
+  /** Starts a new chat from this user message (offered on user messages only). */
+  onFork?: () => void;
 }
 
 function openLocalFile(path: string): void {
@@ -81,6 +83,7 @@ export default function MessageBubble({
   skillsFolder,
   formatModelName,
   onOpenWorkflow,
+  onFork,
 }: MessageBubbleProps) {
   const isUser = message.role === "user";
   const [copied, setCopied] = useState(false);
@@ -510,6 +513,7 @@ export default function MessageBubble({
     <SharedMessageBubble classPrefix={classPrefix} isUser={isUser} isStreaming={isStreaming}
       roleLabel={getModelDisplayName()} timeLabel={formatTime(message.timestamp)} copied={copied}
       copyLabel={t("message.copyToClipboard")} onCopy={() => { void handleCopy(); }}
+      fork={isUser && onFork ? { label: t("message.forkFromHere"), onFork } : undefined}
       speech={isUser ? undefined : {
         speaking,
         readLabel: t("message.readAloud"),

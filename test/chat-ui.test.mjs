@@ -396,6 +396,20 @@ test("copy is hidden during streaming, thinking stays open while generating", ()
   assert.match(renderToStaticMarkup(h(MessageBubble, props, content)), /copy-btn/);
 });
 
+test("fork shows only when offered and not while streaming", () => {
+  let forked = 0;
+  const props = { classPrefix: "llm-hub", isUser: true, roleLabel: "you", timeLabel: "12:00", copied: false, copyLabel: "copy", onCopy() {} };
+  const fork = { label: "fork here", onFork: () => { forked += 1; } };
+  assert.doesNotMatch(renderToStaticMarkup(h(MessageBubble, props, "q")), /fork-btn/);
+  assert.doesNotMatch(renderToStaticMarkup(h(MessageBubble, { ...props, fork, isStreaming: true }, "q")), /fork-btn/);
+  const tree = render(h(MessageBubble, { ...props, fork }, "q"));
+  const button = tree.root.find(node => node.props.className === "llm-hub-fork-btn clickable-icon");
+  assert.equal(button.props.title, "fork here");
+  act(() => button.props.onClick());
+  assert.equal(forked, 1);
+  act(() => tree.unmount());
+});
+
 test("history deletion stops propagation and keeps encrypted entry adapter data", () => {
   const events = [];
   const entry = { id: "id", title: "encrypted", dateLabel: "today", encrypted: true, providerSession: "keep" };

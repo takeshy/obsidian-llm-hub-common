@@ -1335,4 +1335,5 @@ export const ja = {
   "welcome.fileSkill.enabled": "「{{skill}}」スキルは有効です",
   "chipSelector.filter": "絞り込み…",
   "chipSelector.noMatches": "一致する項目がありません",
+  "message.forkFromHere": "ここから新しいチャットに分岐",
 };

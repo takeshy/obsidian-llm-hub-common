@@ -1335,4 +1335,5 @@ export const en = {
   "welcome.fileSkill.enabled": "The {{skill}} skill is on",
   "chipSelector.filter": "Filter…",
   "chipSelector.noMatches": "No matches",
+  "message.forkFromHere": "Fork a new chat from here",
 };

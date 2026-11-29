@@ -1170,4 +1170,5 @@ export const ko = {
   "welcome.fileSkill.enabled": "{{skill}} 스킬이 켜져 있습니다",
   "chipSelector.filter": "필터…",
   "chipSelector.noMatches": "일치하는 항목 없음",
+  "message.forkFromHere": "여기서 새 채팅으로 분기",
 };

@@ -1170,4 +1170,5 @@ export const zh = {
   "welcome.fileSkill.enabled": "{{skill}} 技能已启用",
   "chipSelector.filter": "筛选…",
   "chipSelector.noMatches": "没有匹配项",
+  "message.forkFromHere": "从这里分支出新的聊天",
 };
