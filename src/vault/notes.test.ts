@@ -454,3 +454,28 @@ describe("notes edit history integration", () => {
     expect(historyManager.getContentAt("bulk.md", entries[0].id)).toBe("one\n");
   });
 });
+
+describe("createNote in a dot-folder", () => {
+  it("writes into a folder that exists on disk but not in the Vault index", async () => {
+    const { createNote } = await import("./notes.js");
+    const created: string[] = [];
+    const createFolder = vi.fn();
+    const onDisk = new Set([".skills", ".skills/my-profile", ".skills/my-profile/SKILL.md"]);
+    const app = {
+      vault: {
+        getAbstractFileByPath: () => null,
+        getAllLoadedFiles: () => [],
+        getAllFolders: () => [],
+        createFolder,
+        create: (path: string) => { created.push(path); onDisk.add(path); return Promise.resolve(); },
+        adapter: { exists: (path: string) => Promise.resolve(onDisk.has(path)) },
+      },
+    } as unknown as App;
+    expect(await createNote(app, "SYSTEM.md", "- Lives in Yokohama", ".skills/my-profile"))
+      .toEqual({ success: true, path: ".skills/my-profile/SYSTEM.md" });
+    expect(createFolder).not.toHaveBeenCalled();
+    // An existing hidden file is never overwritten.
+    expect((await createNote(app, "SKILL.md", "x", ".skills/my-profile")).path).toBe(".skills/my-profile/SKILL 1.md");
+    expect(created).toEqual([".skills/my-profile/SYSTEM.md", ".skills/my-profile/SKILL 1.md"]);
+  });
+});

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Plus, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import type { StyleProps } from "./types.js";
+import { t } from "./i18n/index.js";
 
 /** `description` is required so every choice explains itself in the dropdown. */
 export interface ChipChoice {
@@ -13,6 +14,22 @@ export interface ChipChoice {
   removeTitle?: string;
   /** Present when the chip links somewhere; static chips (built-ins) leave it out. */
   open?: { title: string; onOpen: () => void };
+  /** Extra text the dropdown filter matches; name and a string description always match. */
+  searchText?: string;
+}
+
+/** The filter field appears once the list is long enough to need it. */
+export const CHIP_FILTER_MIN_CHOICES = 6;
+
+/** Choices whose name, string description or searchText contain every word of the query. */
+export function filterChipChoices(choices: readonly ChipChoice[], query: string): ChipChoice[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [...choices];
+  return choices.filter(choice => {
+    const haystack = [choice.name, typeof choice.description === "string" ? choice.description : "", choice.searchText ?? ""]
+      .join("\n").toLowerCase();
+    return words.every(word => haystack.includes(word));
+  });
 }
 
 export interface ChipSelectorProps extends StyleProps {
@@ -30,7 +47,13 @@ export interface ChipSelectorProps extends StyleProps {
 
 /** Chips plus a portalled checklist, shared by skill and OKF selection. */
 export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, choices, activeIds, onToggle, className, disabled }: ChipSelectorProps) {
-  const [showDropdown, setShowDropdown] = useState(false);
+  const [showDropdown, setShowDropdownState] = useState(false);
+  const [query, setQuery] = useState("");
+  // Each opening starts unfiltered.
+  const setShowDropdown = useCallback((show: boolean) => {
+    setShowDropdownState(show);
+    if (!show) setQuery("");
+  }, []);
   const selectorRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -50,15 +73,22 @@ export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, ch
       if (selectorRef.current && !selectorRef.current.contains(event.target as Node)
         && dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) setShowDropdown(false);
     };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.stopPropagation(); setShowDropdown(false); }
+    };
     const view = ownerDocument.defaultView;
     ownerDocument.addEventListener("mousedown", handleClick);
+    ownerDocument.addEventListener("keydown", handleKey, true);
     view?.requestAnimationFrame(updatePosition);
     view?.addEventListener("resize", updatePosition);
     return () => {
       ownerDocument.removeEventListener("mousedown", handleClick);
+      ownerDocument.removeEventListener("keydown", handleKey, true);
       view?.removeEventListener("resize", updatePosition);
     };
-  }, [showDropdown, updatePosition, ownerDocument]);
+  }, [showDropdown, setShowDropdown, updatePosition, ownerDocument]);
+
+  const visibleChoices = filterChipChoices(choices, query);
 
   if (choices.length === 0) return null;
   return <div className={`${p}-skill-selector${className ? ` ${className}` : ""}`} ref={selectorRef}>
@@ -72,13 +102,27 @@ export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, ch
     <button className={`${p}-skill-add-btn`} onClick={() => setShowDropdown(!showDropdown)} disabled={disabled} title={addLabel}><Plus size={12} /></button>
     {showDropdown && createPortal(
       <div className={`${p}-skill-dropdown`} ref={dropdownRef}>
-        {choices.map(choice => <label key={choice.id} className={`${p}-skill-dropdown-item`}>
-          <input type="checkbox" checked={activeIds.includes(choice.id)} onChange={() => onToggle(choice.id)} disabled={disabled} />
-          <div className={`${p}-skill-dropdown-info`}>
-            <span className={`${p}-skill-dropdown-name`}>{choice.name}{choice.badge && <span className={`${p}-skill-builtin-badge`}>{choice.badge}</span>}</span>
-            {choice.description && <span className={`${p}-skill-dropdown-desc`}>{choice.description}</span>}
-          </div>
-        </label>)}
+        <div className={`${p}-skill-dropdown-header`}>
+          {choices.length >= CHIP_FILTER_MIN_CHOICES
+            ? <label className={`${p}-skill-dropdown-filter`}>
+              <Search size={12} />
+              <input type="search" value={query} placeholder={t("chipSelector.filter")} aria-label={t("chipSelector.filter")}
+                // On mobile the keyboard would cover the list, so only desktop focuses it.
+                autoFocus={!ownerDocument.body.classList?.contains("is-mobile")} onChange={event => setQuery(event.target.value)} />
+            </label>
+            : <span className={`${p}-skill-dropdown-title`}>{addLabel}</span>}
+          <button className={`${p}-skill-dropdown-close`} onClick={() => setShowDropdown(false)} title={t("common.close")} aria-label={t("common.close")}><X size={14} /></button>
+        </div>
+        <div className={`${p}-skill-dropdown-list`}>
+          {visibleChoices.map(choice => <label key={choice.id} className={`${p}-skill-dropdown-item`}>
+            <input type="checkbox" checked={activeIds.includes(choice.id)} onChange={() => onToggle(choice.id)} disabled={disabled} />
+            <div className={`${p}-skill-dropdown-info`}>
+              <span className={`${p}-skill-dropdown-name`}>{choice.name}{choice.badge && <span className={`${p}-skill-builtin-badge`}>{choice.badge}</span>}</span>
+              {choice.description && <span className={`${p}-skill-dropdown-desc`}>{choice.description}</span>}
+            </div>
+          </label>)}
+          {visibleChoices.length === 0 && <div className={`${p}-skill-dropdown-empty`}>{t("chipSelector.noMatches")}</div>}
+        </div>
       </div>,
       ownerDocument.body,
     )}

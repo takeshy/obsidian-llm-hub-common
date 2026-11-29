@@ -53,14 +53,19 @@ export async function runSkillWorkflow(
   const { vaultPath } = entry;
   const workflowDisplayName = vaultPath.substring(vaultPath.lastIndexOf("/") + 1).replace(/\.md$/, "") || workflowId;
 
+  // Skills in a dot-folder (e.g. ".skills") are not in the Vault index, so
+  // fall back to the adapter for their workflow files.
   const file = app.vault.getAbstractFileByPath(vaultPath);
-  if (!(file instanceof TFile)) {
+  let source: string;
+  try {
+    source = file instanceof TFile ? await app.vault.read(file) : await app.vault.adapter.read(vaultPath);
+  } catch {
     return { error: `Workflow file not found: ${vaultPath}`, workflowId, workflowPath: vaultPath };
   }
 
   let workflow;
   try {
-    workflow = parseWorkflowFromMarkdown(await app.vault.read(file));
+    workflow = parseWorkflowFromMarkdown(source);
   } catch (e) {
     return {
       error: `Failed to parse workflow: ${e instanceof Error ? e.message : String(e)}`,

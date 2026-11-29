@@ -4,6 +4,7 @@
  */
 
 import type { LoadedSkill, SkillMetadata } from "./skillsLoader.js";
+import { workflowHost } from "../workflow/host.js";
 
 export const BUILTIN_SKILL_PREFIX = "__builtin__/";
 
@@ -1020,6 +1021,92 @@ Sort direction depends on property type:
 };
 
 // ---------------------------------------------------------------------------
+// skill-creator
+// ---------------------------------------------------------------------------
+
+/** Replaced with the host's configured skills folder when the skill loads. */
+const SKILLS_FOLDER_PLACEHOLDER = "{{SKILLS_FOLDER}}";
+
+const SKILL_CREATOR: BuiltinSkillDefinition = {
+  id: "skill-creator",
+  name: "skill-creator",
+  description: "Create a simple vault agent skill (SKILL.md, an optional SYSTEM.md system prompt, optional references) from a conversation. Use when the user asks to make a skill, to save reusable instructions, or to remember a profile, preferences, or a persona for future chats. Skills that need workflows or scripts are handed off to the Create skill with AI action.",
+  instructions: `# Skill Creator
+
+You create a new agent skill in the vault. A skill is a folder \`${SKILLS_FOLDER_PLACEHOLDER}/<skill-id>/\` that contains \`SKILL.md\` and, when needed, \`SYSTEM.md\`.
+
+## Rule 1: you write it yourself unless something must RUN
+
+Write the skill yourself in all of these cases (this covers almost every request):
+
+- a profile: who the user is, where they live, their job, languages
+- preferences: tone, language, answer format, things to always or never do
+- a persona or role for the assistant
+- instructions for a kind of task (how to review, summarize, translate, draft...)
+
+Hand off **only** when the skill must execute something by itself: run steps automatically, create or update notes on a schedule or trigger, call HTTP APIs, run commands or scripts, or loop over many files. Only then, tell the user to open the **Workflow / skill** tab, choose **Create skill with AI**, and paste a one-paragraph description that you write for them. Do not write files in that case.
+
+## Rule 2: put each thing in the right file
+
+- **SYSTEM.md** — standing facts and rules: the profile, tone, language, persona, always/never rules. Its text is added to the system prompt in every chat where the skill is active. Write it as short bullet points addressed to the assistant.
+- **SKILL.md** — frontmatter plus a short body. For a profile or preference skill the body is one line, for example "Follow the user's profile and preferences in the system prompt." For a task skill, the body holds the task steps and output format.
+- If SKILL.md says \`systemPrompt: SYSTEM.md\`, you must also create SYSTEM.md. If there is no SYSTEM.md, leave the \`systemPrompt\` line out.
+
+## Rule 3: write only what the user said
+
+Record only facts and preferences the user stated. Do not guess or add anything else (no assumed gender, personality, habits, or skills). Never record secrets such as passwords or API keys.
+
+## Steps
+
+1. If the purpose is unclear, ask one or two short questions. Otherwise continue.
+2. Pick \`<skill-id>\`: lowercase ASCII words joined by hyphens, e.g. \`my-profile\`, \`answer-style\`. It becomes the command \`/<skill-id>\`.
+3. If you can read files, check that \`${SKILLS_FOLDER_PLACEHOLDER}/<skill-id>/SKILL.md\` does not exist. If it exists, do not overwrite it: suggest another id, or tell the user to use **Modify skill with AI** in the Workflow / skill tab. Search and list tools may not show folders whose name starts with a dot; that does not mean the folder is missing.
+4. Show every file with its full path and full content, and ask "Create these files?". Wait for the user's answer.
+5. After the user agrees, call \`create_note\` once per file with its full vault path as \`path\` (\`"${SKILLS_FOLDER_PLACEHOLDER}/<skill-id>/SKILL.md"\`, \`"${SKILLS_FOLDER_PLACEHOLDER}/<skill-id>/SYSTEM.md"\`, \`"${SKILLS_FOLDER_PLACEHOLDER}/<skill-id>/references/<name>.md"\`) and the file text as \`content\`. \`create_note\` creates missing folders itself. The SKILL.md content must start with the \`---\` frontmatter block exactly as in the example. If a call fails, show the error to the user and stop; do not retry with other paths.
+6. Only when every \`create_note\` call succeeded, tell the user the skill is ready: enable it in the chat's skill selector, or type \`/<skill-id>\`. Never claim the skill or its system prompt is active before that; a skill only takes effect after it is enabled.
+
+If you have no \`create_note\` tool (vault tools are off or read-only, or tools are not available), do step 4, then ask the user to create those files themselves.
+
+## Example
+
+User: "I'm an engineer living in Yokohama. From now on, answer in Japanese, conclusion first."
+
+Files to create:
+
+\`${SKILLS_FOLDER_PLACEHOLDER}/my-profile/SKILL.md\`
+\`\`\`markdown
+---
+name: my-profile
+description: The user's profile and answer preferences
+systemPrompt: SYSTEM.md
+---
+
+Follow the user's profile and preferences in the system prompt.
+\`\`\`
+
+\`${SKILLS_FOLDER_PLACEHOLDER}/my-profile/SYSTEM.md\`
+\`\`\`markdown
+## User profile
+- Engineer
+- Lives in Yokohama
+
+## Answer preferences
+- Answer in Japanese.
+- State the conclusion first, then brief reasons.
+\`\`\`
+
+## SKILL.md frontmatter
+
+- \`name\` — display name; defaults to the folder name.
+- \`description\` — one specific sentence: what the skill does and when to use it.
+- \`systemPrompt\` — optional: \`SYSTEM.md\`.
+- Do **not** add \`workflows\`, \`scripts\`, or a \`skill-capabilities\` block.
+
+Long material (style guides, glossaries, templates) goes in \`references/<name>.md\`; the SKILL.md body then says when to read it.`,
+  references: [],
+};
+
+// ---------------------------------------------------------------------------
 // Registry
 // ---------------------------------------------------------------------------
 
@@ -1027,6 +1114,7 @@ const ALL_BUILTIN_SKILLS: BuiltinSkillDefinition[] = [
   OBSIDIAN_MARKDOWN,
   JSON_CANVAS,
   BASE,
+  SKILL_CREATOR,
 ];
 
 /**
@@ -1072,9 +1160,14 @@ export function loadBuiltinSkill(folderPath: string): LoadedSkill | null {
     skillFilePath: `${folderPath}/SKILL.md`,
     workflows: [],
     scripts: [],
-    instructions: skill.instructions,
+    instructions: skill.instructions.split(SKILLS_FOLDER_PLACEHOLDER).join(currentSkillsFolder()),
     references: skill.references,
   };
+}
+
+/** The host's configured skills folder (falls back to "skills"). */
+function currentSkillsFolder(): string {
+  return workflowHost().getSkillsFolder().trim().replace(/\/+$/, "") || "skills";
 }
 
 /** Get all built-in skill IDs. */

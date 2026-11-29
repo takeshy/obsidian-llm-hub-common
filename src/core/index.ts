@@ -25,6 +25,7 @@ export * from "./geminiFetch.js";
 export * from "./geminiInteractions.js";
 export * from "./geminiToolLoop.js";
 export * from "./vaultTools.js";
+export * from "./currentDateTime.js";
 export * from "./searchSelection.js";
 export * from "./ragSettingStore.js";
 export * from "./mcpTypes.js";

@@ -1168,4 +1168,6 @@ export const ko = {
   "welcome.fileSkill.dashboard": "편집을 요청할 때 {{skill}} 스킬을 켜면 위젯과 레이아웃이 대시보드 형식을 따릅니다.",
   "welcome.fileSkill.enable": "{{skill}} 스킬 사용",
   "welcome.fileSkill.enabled": "{{skill}} 스킬이 켜져 있습니다",
+  "chipSelector.filter": "필터…",
+  "chipSelector.noMatches": "일치하는 항목 없음",
 };

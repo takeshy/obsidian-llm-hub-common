@@ -1168,4 +1168,6 @@ export const zh = {
   "welcome.fileSkill.dashboard": "请求编辑时启用 {{skill}} 技能，可让组件和布局遵循仪表板格式。",
   "welcome.fileSkill.enable": "使用 {{skill}} 技能",
   "welcome.fileSkill.enabled": "{{skill}} 技能已启用",
+  "chipSelector.filter": "筛选…",
+  "chipSelector.noMatches": "没有匹配项",
 };

@@ -1168,4 +1168,6 @@ export const fr = {
   "welcome.fileSkill.dashboard": "Activez la compétence {{skill}} lorsque vous demandez des modifications, pour que les widgets et la mise en page suivent le format du tableau de bord.",
   "welcome.fileSkill.enable": "Utiliser la compétence {{skill}}",
   "welcome.fileSkill.enabled": "La compétence {{skill}} est activée",
+  "chipSelector.filter": "Filtrer…",
+  "chipSelector.noMatches": "Aucun résultat",
 };

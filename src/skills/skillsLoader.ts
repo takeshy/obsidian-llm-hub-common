@@ -4,6 +4,7 @@ const SKILLS_FOLDER = "skills";
 import { getBuiltinSkillMetadata, isBuiltinSkillPath, loadBuiltinSkill, loadBuiltinSkillByCapability } from "./builtinSkills.js";
 import { getRuntimeSkillMetadata, isRuntimeSkillPath, loadRuntimeSkill } from "./runtimeSkills.js";
 import { agentPluginRoot } from "./agentPlugins.js";
+import { buildCurrentDateTimeSystemPrompt } from "../core/currentDateTime.js";
 
 export interface SkillWorkflowRef {
   path: string;              // relative path from skill folder (e.g. "workflows/lint.md")
@@ -25,6 +26,8 @@ export interface SkillMetadata {
   workflows: SkillWorkflowRef[];  // workflow references from SKILL.md frontmatter
   scripts: SkillScriptRef[];      // script references from SKILL.md frontmatter
   agentPluginContent?: { instructions: string; references: string[] };
+  /** Vault path of the file named by `systemPrompt:` in SKILL.md frontmatter. */
+  systemPromptPath?: string;
 }
 
 export interface LoadedSkill extends SkillMetadata {
@@ -36,6 +39,20 @@ function isValidSkillScriptPath(path: string): boolean {
   if (!path.startsWith("scripts/")) return false;
   if (path.startsWith("/") || path.includes("\\")) return false;
   return !path.split("/").includes("..");
+}
+
+/**
+ * Resolve SKILL.md's `systemPrompt:` frontmatter value (a path relative to
+ * the skill folder, e.g. `SYSTEM.md`) to a vault path. Anything that would
+ * leave the skill folder is ignored.
+ */
+export function resolveSkillSystemPromptPath(folderPath: string, value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const relative = value.trim().replace(/^(\.\/)+/, "");
+  if (!relative || relative.startsWith("/") || relative.includes("\\")) return undefined;
+  const segments = relative.split("/");
+  if (segments.some(segment => segment === ".." || segment === "")) return undefined;
+  return `${folderPath}/${relative}`;
 }
 
 // Per-session dedup so legacy-format warnings don't spam on every chat mount.
@@ -54,6 +71,120 @@ const CAPABILITIES_FENCE_RE = new RegExp(
   `^\`\`\`${SKILL_CAPABILITIES_FENCE_TAG}[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n\`\`\`[ \\t]*$`,
   "m",
 );
+
+/**
+ * Turn one vault skill's SKILL.md into metadata. `fileExists` only feeds the
+ * warnings for declared workflow / script files that are missing.
+ */
+function parseVaultSkill(
+  folderPath: string,
+  folderName: string,
+  content: string,
+  fileExists: (path: string) => boolean,
+  pluginName?: string,
+): SkillMetadata {
+  const skillFilePath = `${folderPath}/SKILL.md`;
+  const { frontmatter, body } = parseFrontmatter(content);
+  const rawLabel = (frontmatter.name as string) || folderName;
+  const skillLabel = pluginName ? `${pluginName}.${rawLabel}` : rawLabel;
+
+  let capabilities = extractCapabilitiesBlock(body, skillFilePath);
+  if (!capabilities && (Array.isArray(frontmatter.workflows) || Array.isArray(frontmatter.scripts))) {
+    warnOnce(skillFilePath, `[skills] ${skillLabel}: declares workflows/scripts in frontmatter — please migrate to a \`\`\`skill-capabilities fenced block in SKILL.md body. Falling back to the frontmatter declaration for now.`);
+    capabilities = { workflows: frontmatter.workflows, scripts: frontmatter.scripts };
+  }
+
+  const workflows: SkillWorkflowRef[] = [];
+  const rawWorkflows = (capabilities?.workflows ?? []) as Array<Record<string, unknown>>;
+  if (Array.isArray(rawWorkflows)) {
+    for (const wf of rawWorkflows) {
+      if (!wf || typeof wf.path !== "string") {
+        console.warn(`[skills] ${skillLabel}: workflow entry missing "path" — skipped.`);
+        continue;
+      }
+      const wfExists = fileExists(`${folderPath}/${wf.path}`);
+      if (!wfExists) {
+        console.warn(`[skills] ${skillLabel}: workflow file not found at "${wf.path}".`);
+      }
+      const inputVariables = Array.isArray(wf.inputVariables)
+        ? (wf.inputVariables as unknown[]).filter((v): v is string => typeof v === "string")
+        : undefined;
+      if (inputVariables === undefined) {
+        console.warn(`[skills] ${skillLabel}: workflow "${wf.path}" has no "inputVariables" declared — the LLM will not know what to pass.`);
+      }
+      workflows.push({
+        path: wf.path,
+        description: typeof wf.description === "string" ? wf.description : wf.path,
+        inputVariables,
+      });
+    }
+  }
+
+  const scripts: SkillScriptRef[] = [];
+  const rawScripts = (capabilities?.scripts ?? []) as Array<Record<string, unknown>>;
+  if (Array.isArray(rawScripts)) {
+    for (const sc of rawScripts) {
+      if (!sc || typeof sc.path !== "string") {
+        console.warn(`[skills] ${skillLabel}: script entry missing "path" — skipped.`);
+        continue;
+      }
+      if (!isValidSkillScriptPath(sc.path)) {
+        console.warn(`[skills] ${skillLabel}: script path "${sc.path}" must live under scripts/ — skipped.`);
+        continue;
+      }
+      const scExists = fileExists(`${folderPath}/${sc.path}`);
+      if (!scExists) {
+        console.warn(`[skills] ${skillLabel}: script file not found at "${sc.path}".`);
+      }
+      const fileName = sc.path.split("/").pop() || sc.path;
+      scripts.push({
+        path: sc.path,
+        name: fileName.replace(/\.[^.]+$/, ""),
+        description: typeof sc.description === "string" ? sc.description : fileName,
+      });
+    }
+  }
+
+  return {
+    name: skillLabel,
+    description: (frontmatter.description as string) || "",
+    folderPath: folderPath,
+    skillFilePath,
+    workflows,
+    scripts,
+    systemPromptPath: resolveSkillSystemPromptPath(folderPath, frontmatter.systemPrompt),
+  };
+}
+
+/** Vault skills under a folder the Vault index does not expose (a dot-folder). */
+async function discoverAdapterSkills(app: App, skillsFolderPath: string): Promise<SkillMetadata[]> {
+  let folders: string[];
+  try {
+    if (!await app.vault.adapter.exists(skillsFolderPath)) return [];
+    folders = (await app.vault.adapter.list(skillsFolderPath)).folders;
+  } catch {
+    return [];
+  }
+  const found: SkillMetadata[] = [];
+  for (const folderPath of [...folders].sort()) {
+    const folderName = folderPath.split("/").pop() || folderPath;
+    const skillFilePath = `${folderPath}/SKILL.md`;
+    let content: string;
+    try {
+      if (!await app.vault.adapter.exists(skillFilePath)) continue;
+      content = await app.vault.adapter.read(skillFilePath);
+    } catch {
+      continue;
+    }
+    try {
+      // Missing-file warnings need a synchronous check; the adapter has none.
+      found.push(parseVaultSkill(folderPath, folderName, content, () => true));
+    } catch (e) {
+      console.warn(`[skills] failed to load ${skillFilePath}:`, e);
+    }
+  }
+  return found;
+}
 
 /**
  * Discover all skills: built-in skills + vault skills.
@@ -101,6 +232,12 @@ export async function discoverSkills(app: App, skillsFolderPath = SKILLS_FOLDER)
     if (pluginSkills instanceof TFolder) roots.push({ folder: pluginSkills, pluginName: plugin.name });
   }
 
+  // Obsidian keeps dot-folders (e.g. a skills folder named ".skills") out of
+  // its Vault index, so read such a folder through the adapter instead.
+  if (!(folder instanceof TFolder) && skillsFolderPath) {
+    skills.push(...await discoverAdapterSkills(app, skillsFolderPath));
+  }
+
   for (const root of roots) for (const child of root.folder.children) {
     if (!(child instanceof TFolder)) continue;
 
@@ -110,75 +247,7 @@ export async function discoverSkills(app: App, skillsFolderPath = SKILLS_FOLDER)
 
     try {
       const content = await app.vault.cachedRead(skillFile);
-      const { frontmatter, body } = parseFrontmatter(content);
-      const rawLabel = (frontmatter.name as string) || child.name;
-      const skillLabel = root.pluginName ? `${root.pluginName}.${rawLabel}` : rawLabel;
-
-      let capabilities = extractCapabilitiesBlock(body, skillFilePath);
-      if (!capabilities && (Array.isArray(frontmatter.workflows) || Array.isArray(frontmatter.scripts))) {
-        warnOnce(skillFilePath, `[skills] ${skillLabel}: declares workflows/scripts in frontmatter — please migrate to a \`\`\`skill-capabilities fenced block in SKILL.md body. Falling back to the frontmatter declaration for now.`);
-        capabilities = { workflows: frontmatter.workflows, scripts: frontmatter.scripts };
-      }
-
-      const workflows: SkillWorkflowRef[] = [];
-      const rawWorkflows = (capabilities?.workflows ?? []) as Array<Record<string, unknown>>;
-      if (Array.isArray(rawWorkflows)) {
-        for (const wf of rawWorkflows) {
-          if (!wf || typeof wf.path !== "string") {
-            console.warn(`[skills] ${skillLabel}: workflow entry missing "path" — skipped.`);
-            continue;
-          }
-          const wfFile = app.vault.getAbstractFileByPath(`${child.path}/${wf.path}`);
-          if (!(wfFile instanceof TFile)) {
-            console.warn(`[skills] ${skillLabel}: workflow file not found at "${wf.path}".`);
-          }
-          const inputVariables = Array.isArray(wf.inputVariables)
-            ? (wf.inputVariables as unknown[]).filter((v): v is string => typeof v === "string")
-            : undefined;
-          if (inputVariables === undefined) {
-            console.warn(`[skills] ${skillLabel}: workflow "${wf.path}" has no "inputVariables" declared — the LLM will not know what to pass.`);
-          }
-          workflows.push({
-            path: wf.path,
-            description: typeof wf.description === "string" ? wf.description : wf.path,
-            inputVariables,
-          });
-        }
-      }
-
-      const scripts: SkillScriptRef[] = [];
-      const rawScripts = (capabilities?.scripts ?? []) as Array<Record<string, unknown>>;
-      if (Array.isArray(rawScripts)) {
-        for (const sc of rawScripts) {
-          if (!sc || typeof sc.path !== "string") {
-            console.warn(`[skills] ${skillLabel}: script entry missing "path" — skipped.`);
-            continue;
-          }
-          if (!isValidSkillScriptPath(sc.path)) {
-            console.warn(`[skills] ${skillLabel}: script path "${sc.path}" must live under scripts/ — skipped.`);
-            continue;
-          }
-          const scFile = app.vault.getAbstractFileByPath(`${child.path}/${sc.path}`);
-          if (!(scFile instanceof TFile)) {
-            console.warn(`[skills] ${skillLabel}: script file not found at "${sc.path}".`);
-          }
-          const fileName = sc.path.split("/").pop() || sc.path;
-          scripts.push({
-            path: sc.path,
-            name: fileName.replace(/\.[^.]+$/, ""),
-            description: typeof sc.description === "string" ? sc.description : fileName,
-          });
-        }
-      }
-
-      skills.push({
-        name: skillLabel,
-        description: (frontmatter.description as string) || "",
-        folderPath: child.path,
-        skillFilePath,
-        workflows,
-        scripts,
-      });
+      skills.push(parseVaultSkill(child.path, child.name, content, path => app.vault.getAbstractFileByPath(path) instanceof TFile, root.pluginName));
     } catch (e) {
       console.warn(`[skills] failed to load ${skillFilePath}:`, e);
     }
@@ -214,7 +283,7 @@ export async function discoverSkills(app: App, skillsFolderPath = SKILLS_FOLDER)
               try { references.push(`[${referencePath.split("/").pop()}]\n${await app.vault.adapter.read(referencePath)}`); } catch { /* skip unreadable reference */ }
             }
           } catch { /* references are optional */ }
-          skills.push({ name, description: typeof frontmatter.description === "string" ? frontmatter.description : "", folderPath: skillFolder, skillFilePath, workflows: [], scripts: [], agentPluginContent: { instructions: body.trim(), references } });
+          skills.push({ name, description: typeof frontmatter.description === "string" ? frontmatter.description : "", folderPath: skillFolder, skillFilePath, workflows: [], scripts: [], agentPluginContent: { instructions: body.trim(), references }, systemPromptPath: resolveSkillSystemPromptPath(skillFolder, frontmatter.systemPrompt) });
         } catch (error) { console.warn(`[skills] failed to load Agent Plugin skill ${skillFilePath}:`, error); }
       }
     }
@@ -264,9 +333,7 @@ export async function readSkillBody(app: App, metadata: SkillMetadata): Promise<
   }
 
   const skillFile = app.vault.getAbstractFileByPath(metadata.skillFilePath);
-  if (!(skillFile instanceof TFile)) {
-    return { ...metadata, instructions: "", references: [] };
-  }
+  if (!(skillFile instanceof TFile)) return readAdapterSkillBody(app, metadata);
   const { body } = parseFrontmatter(await app.vault.cachedRead(skillFile));
 
   const references: string[] = [];
@@ -284,6 +351,30 @@ export async function readSkillBody(app: App, metadata: SkillMetadata): Promise<
   }
 
   return { ...metadata, instructions: body.trim(), references };
+}
+
+/** readSkillBody for a skill the Vault index does not expose (a dot-folder). */
+async function readAdapterSkillBody(app: App, metadata: SkillMetadata): Promise<LoadedSkill> {
+  let content: string;
+  try {
+    content = await app.vault.adapter.read(metadata.skillFilePath);
+  } catch {
+    return { ...metadata, instructions: "", references: [] };
+  }
+  const references: string[] = [];
+  try {
+    const listing = await app.vault.adapter.list(`${metadata.folderPath}/references`);
+    for (const referencePath of [...listing.files].sort()) {
+      try {
+        references.push(`[${referencePath.split("/").pop()}]\n${await app.vault.adapter.read(referencePath)}`);
+      } catch {
+        // skip unreadable reference file
+      }
+    }
+  } catch {
+    // references are optional
+  }
+  return { ...metadata, instructions: parseFrontmatter(content).body.trim(), references };
 }
 
 /**
@@ -366,6 +457,37 @@ export function buildSkillSystemPrompt(skills: LoadedSkill[], options?: { cliMod
 }
 
 /**
+ * The contents of the files active skills name with `systemPrompt:` in their
+ * SKILL.md frontmatter, in skill order. They are appended to the system
+ * prompt (never replacing it). A missing or unreadable file is skipped.
+ */
+export async function buildSkillSystemPromptFiles(app: App, skills: SkillMetadata[]): Promise<string> {
+  const sections: string[] = [];
+  for (const skill of skills) {
+    if (!skill.systemPromptPath) continue;
+    let content: string;
+    try {
+      // The adapter also reaches dot-folders (Agent Plugins under .llm-hub).
+      content = await app.vault.adapter.read(skill.systemPromptPath);
+    } catch {
+      continue;
+    }
+    const text = parseFrontmatter(content).body.trim();
+    if (text) sections.push(text);
+  }
+  return sections.length > 0 ? `\n\n${sections.join("\n\n")}` : "";
+}
+
+/**
+ * What every chat request appends at the end of its system prompt, in order:
+ * the active skills' `systemPrompt` files, then the current date and time
+ * (computed now, so it stays correct across midnight).
+ */
+export async function buildChatSystemPromptSuffix(app: App, skills: SkillMetadata[], now: Date = new Date()): Promise<string> {
+  return `${await buildSkillSystemPromptFiles(app, skills)}${buildCurrentDateTimeSystemPrompt(now)}`;
+}
+
+/**
  * Build a stable workflow tool ID from skill name and workflow path.
  * Each SKILL.md capability entry now points at exactly one workflow file, so
  * the path alone is a unique identifier within a skill.
@@ -433,4 +555,32 @@ export function collectSkillWorkflows(skills: LoadedSkill[]): Map<string, {
   }
 
   return map;
+}
+
+/**
+ * Call `onChange` (debounced) whenever a SKILL.md file is created, changed,
+ * renamed, or deleted, so the chat skill selector picks up skills created
+ * from chat without a reload. Returns the unsubscribe function.
+ */
+export function watchSkillFiles(app: App, onChange: () => void, delayMs = 300): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const schedule = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; onChange(); }, delayMs);
+  };
+  const isSkillFile = (path: string) => path === "SKILL.md" || path.endsWith("/SKILL.md");
+  const onFile = (file: { path: string }) => { if (isSkillFile(file.path)) schedule(); };
+  const onRename = (file: { path: string }, oldPath: string) => {
+    if (isSkillFile(file.path) || isSkillFile(oldPath)) schedule();
+  };
+  const refs = [
+    app.vault.on("create", onFile),
+    app.vault.on("modify", onFile),
+    app.vault.on("delete", onFile),
+    app.vault.on("rename", onRename),
+  ];
+  return () => {
+    if (timer) clearTimeout(timer);
+    for (const ref of refs) app.vault.offref(ref);
+  };
 }

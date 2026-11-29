@@ -1,5 +1,6 @@
 import { TFile, TFolder, type App } from "obsidian";
 import { formatError } from "../core/error.js";
+import { workflowHost } from "../workflow/host.js";
 import { getEditHistoryManager } from "../core/editHistory.js";
 import type { Attachment } from "../core/message.js";
 import { extractPdfText, readPdfAttachment, MAX_NATIVE_PDF_BYTES } from "./pdfText.js";
@@ -298,6 +299,13 @@ export async function createNote(
 ): Promise<{ success: boolean; path?: string; error?: string }> {
   name = ensureMarkdownExtensionIfMissing(name);
 
+  // Obsidian keeps dot-folders (e.g. ".skills") out of its Vault index, so
+  // ask the adapter too before deciding a folder or file does not exist.
+  const existsOnDisk = async (path: string) => {
+    try { return await app.vault.adapter?.exists(path) ?? false; } catch { return false; }
+  };
+  const isTaken = async (path: string) => !!app.vault.getAbstractFileByPath(path) || await existsOnDisk(path);
+
   // Build full path
   let fullPath = name;
   if (folder) {
@@ -306,7 +314,7 @@ export async function createNote(
       fullPath = `${targetFolder.path}/${name}`;
     } else {
       // Create folder if it doesn't exist
-      await app.vault.createFolder(folder);
+      if (!await existsOnDisk(folder)) await app.vault.createFolder(folder);
       fullPath = `${folder}/${name}`;
     }
   }
@@ -322,12 +330,11 @@ export async function createNote(
   }
 
   // Check if file already exists
-  const existingFile = app.vault.getAbstractFileByPath(fullPath);
-  if (existingFile) {
+  if (await isTaken(fullPath)) {
     // Generate unique name
     const { stem, extension } = splitFileName(name);
     let counter = 1;
-    while (app.vault.getAbstractFileByPath(fullPath)) {
+    while (await isTaken(fullPath)) {
       fullPath = folder
         ? `${folder}/${stem} ${counter}${extension}`
         : `${stem} ${counter}${extension}`;
@@ -337,6 +344,9 @@ export async function createNote(
 
   try {
     await app.vault.create(fullPath, finalContent);
+    // Vault events do not fire inside dot-folders, so tell the host directly
+    // when a skill was created (e.g. by the skill-creator skill).
+    if (fullPath === "SKILL.md" || fullPath.endsWith("/SKILL.md")) workflowHost().notifySkillsChanged();
     return { success: true, path: fullPath };
   } catch (error) {
     return {

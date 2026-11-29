@@ -1168,4 +1168,6 @@ export const it = {
   "welcome.fileSkill.dashboard": "Attiva la skill {{skill}} quando chiedi modifiche, così widget e layout seguono il formato della dashboard.",
   "welcome.fileSkill.enable": "Usa la skill {{skill}}",
   "welcome.fileSkill.enabled": "La skill {{skill}} è attiva",
+  "chipSelector.filter": "Filtra…",
+  "chipSelector.noMatches": "Nessuna corrispondenza",
 };

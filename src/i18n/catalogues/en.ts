@@ -1333,4 +1333,6 @@ export const en = {
   "welcome.fileSkill.dashboard": "Turn on the {{skill}} skill when you ask for edits, so widgets and layout follow the dashboard format.",
   "welcome.fileSkill.enable": "Use the {{skill}} skill",
   "welcome.fileSkill.enabled": "The {{skill}} skill is on",
+  "chipSelector.filter": "Filter…",
+  "chipSelector.noMatches": "No matches",
 };

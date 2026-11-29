@@ -1333,4 +1333,6 @@ export const ja = {
   "welcome.fileSkill.dashboard": "編集を頼むときは「{{skill}}」スキルを有効にすると、ウィジェットやレイアウトをダッシュボードの形式に沿って編集できます。",
   "welcome.fileSkill.enable": "「{{skill}}」スキルを使う",
   "welcome.fileSkill.enabled": "「{{skill}}」スキルは有効です",
+  "chipSelector.filter": "絞り込み…",
+  "chipSelector.noMatches": "一致する項目がありません",
 };

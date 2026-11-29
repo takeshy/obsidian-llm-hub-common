@@ -1168,4 +1168,6 @@ export const pt = {
   "welcome.fileSkill.dashboard": "Ative a habilidade {{skill}} ao pedir edições para que widgets e layout sigam o formato do painel.",
   "welcome.fileSkill.enable": "Usar a habilidade {{skill}}",
   "welcome.fileSkill.enabled": "A habilidade {{skill}} está ativa",
+  "chipSelector.filter": "Filtrar…",
+  "chipSelector.noMatches": "Nenhum resultado",
 };

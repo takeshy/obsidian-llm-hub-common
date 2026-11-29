@@ -643,7 +643,7 @@ export function ToolIndicator({ classPrefix: p, icon, label, detail, onClick, wo
 }
 
 export { ModelSelector, filterModelOptions, type ModelOption, type ModelSelectorProps } from "./ModelSelector.js";
-export { ChipSelector, type ChipChoice, type ChipSelectorProps } from "./ChipSelector.js";
+export { ChipSelector, filterChipChoices, CHIP_FILTER_MIN_CHOICES, type ChipChoice, type ChipSelectorProps } from "./ChipSelector.js";
 
 export function CollapsedInput({ classPrefix: p, label, onExpand }: StyleProps & { label: string; onExpand: () => void }) {
   return <div className={`${p}-collapsed-bar`}><button className={`${p}-expand-btn`} onClick={onExpand} title={label}><ChevronUp size={18} /></button></div>;
