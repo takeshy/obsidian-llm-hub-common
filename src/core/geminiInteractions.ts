@@ -247,6 +247,25 @@ export function buildGeminiHistoryReplayInput(
   const lastMessage = messages[messages.length - 1];
   if (historyMessages.length === 0) return buildGeminiInteractionInput(lastMessage);
 
+  if (historyMessages.some(message => message.attachments?.length)) {
+    const contents: GeminiInteractionContent[] = [{ type: "text", text: "[Previous conversation]\n" }];
+    for (const [index, message] of messages.entries()) {
+      if (index === historyMessages.length) {
+        contents.push({ type: "text", text: "\n[Current message]\n" });
+      } else {
+        const role = message.role === "user" ? "User" : "Assistant";
+        contents.push({ type: "text", text: `\n${role}: ` });
+      }
+      const input = buildGeminiInteractionInput(message);
+      if (typeof input === "string") {
+        if (input) contents.push({ type: "text", text: input });
+      } else {
+        contents.push(...input);
+      }
+    }
+    return contents;
+  }
+
   const lines: string[] = [];
   for (const message of historyMessages) {
     const role = message.role === "user" ? "User" : "Assistant";

@@ -56,14 +56,40 @@ export function buildOllamaMessages(messages: Message[], systemPrompt: string): 
   });
 }
 
-export function buildLocalLlmRequest(options: {
+interface LocalLlmRequestOptions {
   config: LocalLlmStreamConfig; messages: Message[]; systemPrompt: string;
   attachments?: Attachment[]; tools?: OpenAiToolDefinition[];
-}): { url: URL; body: string; headers: Record<string, string>; format: "ollama" | "openai" } {
-  const { config, systemPrompt, tools } = options;
-  const messages = options.messages.map((message, index) => index === options.messages.length - 1 && message.role === "user" && options.attachments?.length
+}
+
+function messagesWithAttachments(options: LocalLlmRequestOptions): Message[] {
+  if (!options.attachments?.length) return options.messages;
+  return options.messages.map((message, index) => index === options.messages.length - 1 && message.role === "user" && options.attachments?.length
     ? { ...message, attachments: [...(message.attachments ?? []), ...options.attachments.filter(attachment => !message.attachments?.some(existing => existing.data === attachment.data && existing.mimeType === attachment.mimeType))] }
     : message);
+}
+
+/** Ollama accepts text and images. Send a direct PDF's text layer in its original user turn. */
+export async function prepareLocalLlmRequest(options: LocalLlmRequestOptions) {
+  if (options.config.framework !== "ollama") return buildLocalLlmRequest(options);
+  const messages = messagesWithAttachments(options);
+  const prepared: Message[] = [];
+  for (const message of messages) {
+    const pdfs = message.role === "user" && message.attachments?.filter(file => file.type === "pdf");
+    if (!pdfs || !pdfs.length) {
+      prepared.push(message);
+      continue;
+    }
+    const { readAttachedPdfText } = await import("../vault/pdfText.js");
+    const parts = [message.llmContent ?? message.content];
+    for (const pdf of pdfs) parts.push(`[PDF: ${pdf.name}]\n${await readAttachedPdfText(pdf)}`);
+    prepared.push({ ...message, llmContent: parts.join("\n\n"), attachments: message.attachments?.filter(file => file.type !== "pdf") });
+  }
+  return buildLocalLlmRequest({ ...options, messages: prepared, attachments: undefined });
+}
+
+export function buildLocalLlmRequest(options: LocalLlmRequestOptions): { url: URL; body: string; headers: Record<string, string>; format: "ollama" | "openai" } {
+  const { config, systemPrompt, tools } = options;
+  const messages = messagesWithAttachments(options);
   const format = config.framework === "ollama" ? "ollama" : "openai";
   const request: Record<string, unknown> = {
     model: config.model, stream: true,
@@ -94,7 +120,8 @@ export async function* runLocalLlmChat(options: {
 }): AsyncGenerator<StreamChunk> {
   if (options.signal?.aborted) return;
   try {
-    const request = buildLocalLlmRequest(options);
+    const request = await prepareLocalLlmRequest(options);
+    if (options.signal?.aborted) return;
     const parser = new LocalLlmResponseParser(request.format);
     let text = "";
     let nativeTool = false;

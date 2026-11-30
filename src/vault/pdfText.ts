@@ -77,9 +77,18 @@ export async function extractPdfPages(
   startPage?: number,
   endPage?: number,
 ): Promise<PdfPages | null> {
+  return readPdfPages(filePath, () => readPdfBytes(app, filePath), startPage, endPage);
+}
+
+async function readPdfPages(
+  fileName: string,
+  readBytes: () => Promise<ArrayBuffer | null> | ArrayBuffer,
+  startPage?: number,
+  endPage?: number,
+): Promise<PdfPages | null> {
   let pdf: PdfJsDocument | null = null;
   try {
-    const buffer = await readPdfBytes(app, filePath);
+    const buffer = await readBytes();
     if (!buffer) return null;
 
     const pdfJs = await loadPdfJs() as PdfJsLib;
@@ -95,14 +104,14 @@ export async function extractPdfPages(
     }
     return { pages, firstPage: from, numPages: pdf.numPages };
   } catch (error) {
-    console.error(`Failed to extract text from PDF "${filePath}"`, error);
+    console.error(`Failed to extract text from PDF "${fileName}"`, error);
     return null;
   } finally {
     // PDF.js keeps the parsed document alive in its worker until it is destroyed.
     try {
       await pdf?.destroy?.();
     } catch (error) {
-      console.error(`Failed to release PDF "${filePath}"`, error);
+      console.error(`Failed to release PDF "${fileName}"`, error);
     }
   }
 }
@@ -157,8 +166,11 @@ export async function extractPdfTextWithOffsets(
   endPage?: number,
 ): Promise<PdfExtractResult | null> {
   const extracted = await extractPdfPages(app, filePath, startPage, endPage);
-  if (!extracted) return null;
+  return pdfTextWithOffsets(extracted);
+}
 
+function pdfTextWithOffsets(extracted: PdfPages | null): PdfExtractResult | null {
+  if (!extracted) return null;
   const parts: string[] = [];
   const pageOffsets: number[] = [];
   let offset = 0;
@@ -186,6 +198,26 @@ export function formatExtractedPdfText(extracted: PdfExtractResult): string {
   const truncated = extracted.text.slice(0, MAX_EXTRACTED_PDF_CHARS);
   const pagesIncluded = extracted.pageOffsets.filter(offset => offset < truncated.length).length;
   return `${truncated}\n\n[Truncated: the first ${pagesIncluded} of ${extracted.numPages} pages (${truncated.length} of ${extracted.text.length} characters). Ask the user to narrow the request if a later page is needed.]`;
+}
+
+// Chat history keeps attachment objects alive across follow-ups and tool rounds.
+const attachmentText = new WeakMap<Attachment, Promise<string>>();
+
+export function readAttachedPdfText(attachment: Attachment): Promise<string> {
+  const cached = attachmentText.get(attachment);
+  if (cached) return cached;
+  const result = readPdfPages(attachment.name, () => {
+    const binary = atob(attachment.data);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    return bytes.buffer;
+  }).then(pages => {
+    const extracted = pdfTextWithOffsets(pages);
+    if (!pages) attachmentText.delete(attachment);
+    return extracted ? formatExtractedPdfText(extracted) : "[No readable PDF text could be extracted.]";
+  });
+  attachmentText.set(attachment, result);
+  return result;
 }
 
 /** Computes a chunk's page label, e.g. "pages 2-5 of 24", from its character offsets. */

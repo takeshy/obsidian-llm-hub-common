@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { buildLocalLlmRequest, buildOllamaMessages, runLocalLlmChat } from "./localLlmProvider.js";
+import * as obsidian from "obsidian";
+import { prepareLocalLlmRequest, buildLocalLlmRequest, buildOllamaMessages, runLocalLlmChat } from "./localLlmProvider.js";
 import { LocalLlmResponseParser } from "./localLlmResponse.js";
 import { streamLocalLlmLines } from "./localLlmTransport.js";
 import type { NodeHttpModule, NodeIncomingMessage } from "./localLlmStream.js";
@@ -24,6 +25,27 @@ function mockHttp(send: (response: EventEmitter, request: EventEmitter) => void,
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 describe("local LLM request union", () => {
+  it("reports scanned PDF input to Ollama and preserves native PDF input for OpenAI-compatible servers", async () => {
+    const pdf = { name: "scan.pdf", type: "pdf" as const, mimeType: "application/pdf", data: btoa("scan") };
+    const options = { config, messages, systemPrompt: "", attachments: [pdf] };
+    const destroy = vi.fn();
+    const loader = vi.spyOn(obsidian, "loadPdfJs").mockResolvedValue({
+      getDocument: () => ({ promise: Promise.resolve({ numPages: 1,
+        getPage: async () => ({ getTextContent: async () => ({ items: [] }) }), destroy }) }),
+    });
+    try {
+      const native = await prepareLocalLlmRequest(options);
+      expect(native.body).toContain(`data:application/pdf;base64,${pdf.data}`);
+      expect(loader).not.toHaveBeenCalled();
+      const ollama = await prepareLocalLlmRequest({ ...options, config: { ...config, framework: "ollama" } });
+      expect(JSON.parse(ollama.body).messages).toEqual([{ role: "user",
+        content: "日本語\n\n[PDF: scan.pdf]\n[No readable PDF text could be extracted.]" }]);
+      expect(destroy).toHaveBeenCalledOnce();
+    } finally {
+      loader.mockRestore();
+    }
+  });
+
   it("drops PDF-only tool attachment turns while keeping text, images and assistant ordering", () => {
     const pdf = { name: "note.pdf", type: "pdf" as const, mimeType: "application/pdf", data: "abc" };
     const history: Message[] = [{ role: "assistant", content: "summary", timestamp: 0,
