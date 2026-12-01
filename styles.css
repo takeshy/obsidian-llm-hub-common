@@ -1632,6 +1632,17 @@ button.chat-ui-fork-btn {
 }
 
 /* Filter (or title) and the close button stay put while the list scrolls. */
+.chat-ui-chip-group-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75em;
+  padding: 4px 8px;
+}
+.chat-ui-chip-group-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+}
 .chat-ui-skill-dropdown-header {
   display: flex;
   align-items: center;
@@ -1659,15 +1670,9 @@ button.chat-ui-fork-btn {
   font-size: var(--font-ui-small);
 }
 
-.chat-ui-skill-dropdown-title {
-  flex: 1;
-  min-width: 0;
-  padding: 0 6px;
-  font-size: var(--font-ui-small);
-  color: var(--text-muted);
-}
 
 .chat-ui-skill-dropdown-close {
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   justify-content: center;

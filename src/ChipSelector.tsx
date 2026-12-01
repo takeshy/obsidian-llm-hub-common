@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Search, X } from "lucide-react";
 import type { StyleProps } from "./types.js";
@@ -11,6 +11,9 @@ export interface ChipChoice {
   description: ReactNode;
   chipTitle: string;
   badge?: ReactNode;
+  group?: string;
+  icon?: ReactNode;
+  disabled?: boolean;
   removeTitle?: string;
   /** Present when the chip links somewhere; static chips (built-ins) leave it out. */
   open?: { title: string; onOpen: () => void };
@@ -39,6 +42,7 @@ export interface ChipSelectorProps extends StyleProps {
   icon: ReactNode;
   addLabel: string;
   choices: readonly ChipChoice[];
+  groups?: { label: string; all: string; options: readonly { id: string; label: string }[] };
   activeIds: readonly string[];
   onToggle: (id: string) => void;
   className?: string;
@@ -46,13 +50,15 @@ export interface ChipSelectorProps extends StyleProps {
 }
 
 /** Chips plus a portalled checklist, shared by skill and OKF selection. */
-export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, choices, activeIds, onToggle, className, disabled }: ChipSelectorProps) {
+export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, choices, groups, activeIds, onToggle, className, disabled }: ChipSelectorProps) {
   const [showDropdown, setShowDropdownState] = useState(false);
+  const radioName = useId();
+  const [group, setGroup] = useState("");
   const [query, setQuery] = useState("");
   // Each opening starts unfiltered.
   const setShowDropdown = useCallback((show: boolean) => {
     setShowDropdownState(show);
-    if (!show) setQuery("");
+    if (!show) { setQuery(""); setGroup(""); }
   }, []);
   const selectorRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -88,36 +94,44 @@ export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, ch
     };
   }, [showDropdown, setShowDropdown, updatePosition, ownerDocument]);
 
-  const visibleChoices = filterChipChoices(choices, query);
+  const availableGroups = groups?.options.filter(option => choices.some(choice => choice.group === option.id)) ?? [];
+  const selectedGroup = availableGroups.length > 1 && availableGroups.some(option => option.id === group) ? group : "";
+  const visibleChoices = filterChipChoices(choices, query).filter(choice => !selectedGroup || choice.group === selectedGroup);
 
   if (choices.length === 0) return null;
   return <div className={`${p}-skill-selector${className ? ` ${className}` : ""}`} ref={selectorRef}>
-    <span className={`${p}-skill-icon`}>{icon}</span>
+    <span className={`${p}-skill-icon`} title={addLabel} aria-hidden="true">{icon}</span>
     {choices.filter(choice => activeIds.includes(choice.id)).map(choice => <span key={choice.id} className={`${p}-skill-chip`} title={choice.chipTitle}>
+      {choice.icon}
       {choice.open
         ? <span className={`${p}-skill-chip-name ${p}-tool-clickable`} onClick={choice.open.onOpen} title={choice.open.title}>{choice.name}</span>
         : <span className={`${p}-skill-chip-name is-static`}>{choice.name}</span>}
-      <button className={`${p}-skill-chip-remove`} onClick={() => onToggle(choice.id)} disabled={disabled} title={choice.removeTitle}><X size={10} /></button>
+      <button className={`${p}-skill-chip-remove`} onClick={() => onToggle(choice.id)} disabled={disabled || choice.disabled} title={choice.removeTitle}><X size={10} /></button>
     </span>)}
-    <button className={`${p}-skill-add-btn`} onClick={() => setShowDropdown(!showDropdown)} disabled={disabled} title={addLabel}><Plus size={12} /></button>
+    <button className={`${p}-skill-add-btn`} onClick={() => setShowDropdown(!showDropdown)} disabled={disabled}
+      title={addLabel} aria-expanded={showDropdown}><Plus size={12} /></button>
     {showDropdown && createPortal(
       <div className={`${p}-skill-dropdown`} ref={dropdownRef}>
         <div className={`${p}-skill-dropdown-header`}>
-          {choices.length >= CHIP_FILTER_MIN_CHOICES
-            ? <label className={`${p}-skill-dropdown-filter`}>
+          {choices.length >= CHIP_FILTER_MIN_CHOICES &&
+            <label className={`${p}-skill-dropdown-filter`}>
               <Search size={12} />
               <input type="search" value={query} placeholder={t("chipSelector.filter")} aria-label={t("chipSelector.filter")}
                 // On mobile the keyboard would cover the list, so only desktop focuses it.
                 autoFocus={!ownerDocument.body.classList?.contains("is-mobile")} onChange={event => setQuery(event.target.value)} />
-            </label>
-            : <span className={`${p}-skill-dropdown-title`}>{addLabel}</span>}
+            </label>}
           <button className={`${p}-skill-dropdown-close`} onClick={() => setShowDropdown(false)} title={t("common.close")} aria-label={t("common.close")}><X size={14} /></button>
         </div>
+        {groups && availableGroups.length > 1 && <div className={`${p}-chip-group-filter`} role="radiogroup" aria-label={groups.label}>
+          {[{ id: "", label: groups.all }, ...availableGroups].map(option => <label key={option.id}>
+            <input type="radio" name={radioName} checked={option.id === selectedGroup} onChange={() => setGroup(option.id)} />{option.label}
+          </label>)}
+        </div>}
         <div className={`${p}-skill-dropdown-list`}>
           {visibleChoices.map(choice => <label key={choice.id} className={`${p}-skill-dropdown-item`}>
-            <input type="checkbox" checked={activeIds.includes(choice.id)} onChange={() => onToggle(choice.id)} disabled={disabled} />
+            <input type="checkbox" checked={activeIds.includes(choice.id)} onChange={() => onToggle(choice.id)} disabled={disabled || choice.disabled} />
             <div className={`${p}-skill-dropdown-info`}>
-              <span className={`${p}-skill-dropdown-name`}>{choice.name}{choice.badge && <span className={`${p}-skill-builtin-badge`}>{choice.badge}</span>}</span>
+              <span className={`${p}-skill-dropdown-name`}>{choice.icon}{choice.name}{choice.badge && <span className={`${p}-skill-builtin-badge`}>{choice.badge}</span>}</span>
               {choice.description && <span className={`${p}-skill-dropdown-desc`}>{choice.description}</span>}
             </div>
           </label>)}

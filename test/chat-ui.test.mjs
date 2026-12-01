@@ -499,7 +499,9 @@ test("chip selector shows active chips, links only openable ones and toggles fro
   assert.equal(chipNames[1].props.onClick, undefined);
   act(() => buttons(tree)[0].props.onClick());
   assert.deepEqual(toggled, ["skills/writing"]);
-  assert.equal(buttons(tree).at(-1).props.title, "add skill");
+  const addButton = buttons(tree).at(-1);
+  assert.equal(addButton.props.title, "add skill");
+  assert.equal(addButton.props["aria-label"], undefined, "use the native title as the sole tooltip on the add button");
   act(() => tree.update(h(ChipSelector, { ...props, activeIds: [] })));
   assert.equal(tree.root.findAll(node => node.props.className === "llm-hub-skill-chip").length, 0);
   act(() => tree.update(h(ChipSelector, { ...props, choices: [] })));

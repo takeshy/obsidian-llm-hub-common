@@ -200,6 +200,21 @@ function formatIndexSection(bundleId: string, bundleName: string, index: OkfDocu
   return `\n## OKF bundle: ${bundleName} (bundleId=${bundleId})${description}\n${index.body}`;
 }
 
+/** Read only selected indexes for pre-chat selection. Scan the external root once. */
+export async function loadOkfRoutingIndexes(app: App, root: string | null, ids: readonly string[]) {
+  const refs = root && ids.some(id => !isBuiltinOkfBundleId(id)) ? await listMarkdown(app, root) : [];
+  const indexes = [];
+  for (const id of ids) {
+    const path = id ? `${id}/index.md` : "index.md";
+    const ref = refs.find(file => file.path.toLowerCase() === path.toLowerCase());
+    const index = isBuiltinOkfBundleId(id)
+      ? builtinOkf.documents.find(doc => doc.path.toLowerCase() === "index.md")
+      : ref && toDocument(path, await ref.read());
+    if (index) indexes.push({ id, name: index.title, description: [index.description, index.body].filter(Boolean).join("\n") });
+  }
+  return indexes;
+}
+
 /** Build the prompt fragment for the help bundle this plugin ships. */
 export function buildBuiltinOkfSystemPrompt(): string {
   const index = builtinOkf.documents.find(doc => doc.path.toLowerCase() === "index.md");

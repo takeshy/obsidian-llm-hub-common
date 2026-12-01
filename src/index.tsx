@@ -523,7 +523,7 @@ export interface VaultToolModeChoice<T extends string> { id: T; label: string; d
  */
 export function VaultToolControl<T extends string>({
   classPrefix: p, containerRef, title, open, onToggle, onOpen,
-  modes, mode, onModeChange, lockedTo, disabled, mcp, historyLimit, autoReadAloud,
+  modes, mode, onModeChange, lockedTo, disabled, mcp, autoToolSelection, historyLimit, autoReadAloud,
 }: StyleProps & {
   containerRef: Ref<HTMLDivElement>;
   title: string;
@@ -539,6 +539,7 @@ export function VaultToolControl<T extends string>({
   lockedTo?: T;
   disabled?: boolean;
   mcp?: { label: string; servers: readonly McpServerChoice[]; onToggle: (id: string, enabled: boolean) => void };
+  autoToolSelection?: { label: string; description: string; enabled: boolean; onChange: (enabled: boolean) => void };
   historyLimit?: { label: string; value: number; onChange: (count: number) => void };
   autoReadAloud?: {
     label: string; enabled: boolean; onChange: (enabled: boolean) => void;
@@ -578,12 +579,10 @@ export function VaultToolControl<T extends string>({
           />
         </VaultToolSection>
       )}
-      {historyLimit && <HistoryLimit
-        classPrefix={p}
-        label={historyLimit.label}
-        value={historyLimit.value}
-        onChange={historyLimit.onChange}
-      />}
+      {autoToolSelection && <label className={`${p}-vault-tool-speech-row`} title={autoToolSelection.description}>
+        <span>{autoToolSelection.label}</span>
+        <input type="checkbox" checked={autoToolSelection.enabled} onChange={event => autoToolSelection.onChange(event.target.checked)} />
+      </label>}
       {autoReadAloud && <>
         <div className={`${p}-vault-tool-separator`} />
         <label className={`${p}-vault-tool-speech-row`}>
@@ -600,6 +599,12 @@ export function VaultToolControl<T extends string>({
           <span className={`${p}-vault-tool-rate-value`}>{`${autoReadAloud.rate.value.toFixed(1)}x`}</span>
         </label>}
       </>}
+      {historyLimit && <HistoryLimit
+        classPrefix={p}
+        label={historyLimit.label}
+        value={historyLimit.value}
+        onChange={historyLimit.onChange}
+      />}
     </VaultToolMenu>}
   </VaultToolButton>;
 }
