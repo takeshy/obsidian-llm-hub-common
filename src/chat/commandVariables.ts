@@ -1,6 +1,15 @@
-import { MarkdownView, type App, type TFile } from "obsidian";
+import { MarkdownView, Notice, type App, type TFile } from "obsidian";
 import { findFileMentionOccurrences } from "../core/mentionResolver.js";
 import { isFileAllowedForVaultTools } from "../core/vaultScope.js";
+
+/** Preview the same selection as a send, without consuming an external handoff. */
+export function showChatSelectionPreview(app: App, getLastSelection: () => string | null, externalText?: string) {
+  const text = externalText || app.workspace.getActiveViewOfType(MarkdownView)?.editor.getSelection() || getLastSelection();
+  const match = text?.trim().replace(/\s+/gu, " ").match(/^(.{1,48})(.)?/u);
+  if (!match) return;
+  const notice = new Notice(match[1] + (match[2] ? "…" : ""), 3000);
+  return () => notice.hide();
+}
 
 /** Where the {selection} variable can come from, in the order the chat prefers them. */
 export interface CommandVariableSources {

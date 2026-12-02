@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode, type Ref, type TextareaHTMLAttributes, type MouseEvent } from "react";
 import { BookOpen, LayoutDashboard, Plus, Sparkles, Copy, Check, Send, StopCircle, Loader2, ChevronUp, ChevronDown, ChevronsUp, ChevronsDown, Database, Wrench, X, Paperclip, FileText, Maximize2, Minimize2, Volume2, Mic, GitBranch } from "lucide-react";
 
+import { ComposerSelectionHighlight, SELECTION_TOKEN } from "./ui/ComposerSelectionHighlight.js";
+
 export interface ChatMessage {
   role: string;
   content: string;
@@ -168,6 +170,7 @@ export function UsageInfo({ classPrefix: p, isUser, isStreaming, elapsedMs, usag
 export interface ComposerProps extends StyleProps {
   textareaRef: Ref<HTMLTextAreaElement>;
   textarea: TextareaHTMLAttributes<HTMLTextAreaElement>;
+  onSelectionHover?: () => (() => void) | void;
   isLoading: boolean; isCompacting?: boolean; canSend: boolean;
   onSend: () => void; onStop?: () => void;
   sendLabel: string; stopLabel: string; compactingLabel?: string;
@@ -187,7 +190,7 @@ export interface ComposerProps extends StyleProps {
     onInsert: (text: string) => void;
   };
 }
-export function Composer({ classPrefix: p, textareaRef, textarea, isLoading, isCompacting, canSend, onSend, onStop, sendLabel, stopLabel, compactingLabel, contextToggle, collapse, expand, voiceSubmit, voiceConversation }: ComposerProps) {
+export function Composer({ classPrefix: p, textareaRef, textarea, onSelectionHover, isLoading, isCompacting, canSend, onSend, onStop, sendLabel, stopLabel, compactingLabel, contextToggle, collapse, expand, voiceSubmit, voiceConversation }: ComposerProps) {
   const [expanded, setExpanded] = useState(false);
   // Reveal the response when a send starts, including keyboard and voice sends.
   useEffect(() => {
@@ -243,6 +246,8 @@ export function Composer({ classPrefix: p, textareaRef, textarea, isLoading, isC
       }
       onPaste?.(event);
     }} />
+    {onSelectionHover && typeof textarea.value === "string" && textarea.value.includes(SELECTION_TOKEN) &&
+      <ComposerSelectionHighlight classPrefix={p} value={textarea.value} expanded={expanded} onHover={onSelectionHover} />}
     <div className={`${p}-send-buttons`}>
       {!expanded && voiceConversation?.available && <button
         className={[`${p}-mic-btn`, voiceConversation.active && `${p}-mic-btn-active`].filter(Boolean).join(" ")}
