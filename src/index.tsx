@@ -1,4 +1,6 @@
-import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode, type Ref, type TextareaHTMLAttributes, type MouseEvent } from "react";
+import type { App } from "obsidian";
+import { getOpenFileAfterApplyPreference, setOpenFileAfterApplyPreference, subscribeOpenFileAfterApply } from "./ui/preferences.js";
+import { useSyncExternalStore, Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode, type Ref, type TextareaHTMLAttributes, type MouseEvent } from "react";
 import { BookOpen, LayoutDashboard, Plus, Sparkles, Copy, Check, Send, StopCircle, Loader2, ChevronUp, ChevronDown, ChevronsUp, ChevronsDown, Database, Wrench, X, Paperclip, FileText, Maximize2, Minimize2, Volume2, Mic, GitBranch } from "lucide-react";
 
 import { ComposerSelectionHighlight, SELECTION_TOKEN } from "./ui/ComposerSelectionHighlight.js";
@@ -11,6 +13,7 @@ export interface ChatMessage {
 }
 export type { StyleProps } from "./types.js";
 import type { StyleProps } from "./types.js";
+import type { ChatWriteApproval } from "./core/vaultScope.js";
 import type { SearchSelection } from "./core/events.js";
 import type { FileSkillKind } from "./skills/fileSkills.js";
 import { t } from "./i18n/index.js";
@@ -528,7 +531,7 @@ export interface VaultToolModeChoice<T extends string> { id: T; label: string; d
  */
 export function VaultToolControl<T extends string>({
   classPrefix: p, containerRef, title, open, onToggle, onOpen,
-  modes, mode, onModeChange, lockedTo, disabled, mcp, autoToolSelection, historyLimit, autoReadAloud,
+  modes, mode, onModeChange, lockedTo, disabled, mcp, writeApproval, autoToolSelection, historyLimit, autoReadAloud,
 }: StyleProps & {
   containerRef: Ref<HTMLDivElement>;
   title: string;
@@ -544,6 +547,7 @@ export function VaultToolControl<T extends string>({
   lockedTo?: T;
   disabled?: boolean;
   mcp?: { label: string; servers: readonly McpServerChoice[]; onToggle: (id: string, enabled: boolean) => void };
+  writeApproval?: ChatWriteApproval & { onToggle: (enabled: boolean) => void; onChooseTarget: () => void; app?: App };
   autoToolSelection?: { label: string; description: string; enabled: boolean; onChange: (enabled: boolean) => void };
   historyLimit?: { label: string; value: number; onChange: (count: number) => void };
   autoReadAloud?: {
@@ -557,7 +561,7 @@ export function VaultToolControl<T extends string>({
     classPrefix={p}
     containerRef={containerRef}
     title={title}
-    active={narrowed}
+    active={narrowed || writeApproval?.enabled === true}
     disabled={disabled}
     onClick={() => {
       const next = !open;
@@ -584,6 +588,17 @@ export function VaultToolControl<T extends string>({
           />
         </VaultToolSection>
       )}
+      {writeApproval && <VaultToolSection classPrefix={p} label={t("input.writeApproval")}>
+        <label className={`${p}-vault-tool-speech-row`}>
+          {t("input.autoApproveWrites")}
+          <input type="checkbox" checked={writeApproval.enabled} disabled={disabled} onChange={event => writeApproval.onToggle(event.target.checked)} />
+        </label>
+        {writeApproval.enabled && <div className={`${p}-vault-tool-speech-row`}>
+          {t("input.writeTarget")}
+          <button type="button" className={`${p}-write-target`} disabled={disabled} onClick={writeApproval.onChooseTarget} title={t("input.chooseWriteTarget")}>{writeApproval.target || "Any"}</button>
+        </div>}
+        {writeApproval.app && <OpenFileAfterApplyToggle app={writeApproval.app} classPrefix={p} disabled={disabled} />}
+      </VaultToolSection>}
       {autoToolSelection && <label className={`${p}-vault-tool-speech-row`} title={autoToolSelection.description}>
         <span>{autoToolSelection.label}</span>
         <input type="checkbox" checked={autoToolSelection.enabled} onChange={event => autoToolSelection.onChange(event.target.checked)} />
@@ -612,6 +627,20 @@ export function VaultToolControl<T extends string>({
       />}
     </VaultToolMenu>}
   </VaultToolButton>;
+}
+
+function OpenFileAfterApplyToggle({ app, classPrefix, disabled }: StyleProps & { app: App; disabled?: boolean }) {
+  const read = () => getOpenFileAfterApplyPreference(app);
+  const checked = useSyncExternalStore(subscribeOpenFileAfterApply, read, read);
+  return <label className={`${classPrefix}-vault-tool-speech-row`}>
+    {t("message.openFileAfterApply")}
+    <input type="checkbox" checked={checked} disabled={disabled}
+      onChange={event => setOpenFileAfterApplyPreference(app, event.target.checked)} />
+  </label>;
+}
+
+export function WriteApprovalChip({ classPrefix: p, target }: StyleProps & { target: string }) {
+  return <span className={`${p}-write-approval-chip`} title={target || "Any"}>{t("input.autoApproveChip")} · {target || "Any"}</span>;
 }
 
 /** A source the reader can open: a note, a web result, a skill file. */

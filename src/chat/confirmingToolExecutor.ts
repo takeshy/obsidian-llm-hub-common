@@ -1,4 +1,5 @@
-import type { App } from "obsidian";
+import { autoApprovesNoteWrite, type ChatWriteApproval } from "../core/vaultScope.js";
+import { TFile, type App } from "obsidian";
 import type { PendingDeleteInfo, PendingEditInfo, PendingRenameInfo } from "../core/message.js";
 import {
   applyBulkDelete,
@@ -14,6 +15,7 @@ import {
   discardEdit,
   discardRename,
   getOpenFileAfterApplyPreference,
+  openSavedNote,
   getPendingBulkDelete,
   getPendingBulkEdit,
   getPendingBulkRename,
@@ -33,6 +35,18 @@ import {
 /** A tool that reports an error, or reports that it did not succeed, changed nothing. */
 function didToolCallFail(result: Record<string, unknown>): boolean {
   return result.error !== undefined || result.success === false;
+}
+
+/** Direct create/update tools call this after resolving the actual destination and final content. */
+export function chatNoteWriteConfirmation(app: App, approval: ChatWriteApproval, autoApply: () => boolean, cancel: () => void) {
+  return async (path: string, content: string, original?: string) => {
+    if (autoApply() || autoApprovesNoteWrite(path, approval)) return;
+    const response = await promptForConfirmation(app, path, content, original === undefined ? "create" : "overwrite", original);
+    if (response.action === "save") return;
+    if (response.action === "edit") return `Edit was rejected. User requested: ${response.additionalRequest ?? ""}`;
+    cancel();
+    return "User cancelled the write.";
+  };
 }
 
 export interface ConfirmingToolExecutor {
@@ -65,6 +79,7 @@ export function createConfirmingToolExecutor(
   autoApply: () => boolean,
   /** Stop the run once the user cancels an edit, rather than asking again per call. */
   cancelGeneration: () => void,
+  approval?: ChatWriteApproval,
 ): ConfirmingToolExecutor {
   const processedEdits: PendingEditInfo[] = [];
   const processedDeletes: PendingDeleteInfo[] = [];
@@ -94,8 +109,8 @@ export function createConfirmingToolExecutor(
       const pending = getPendingEdit();
       const hasNewPending = pending && pending !== prevPendingEdit;
       if (hasNewPending && !toolCallFailed) {
-        if (autoApply()) {
-          const applyResult = await applyEdit(app);
+        if (autoApply() || autoApprovesNoteWrite(pending.originalPath, approval)) {
+          const applyResult = await applyEdit(app, { openFile: getOpenFileAfterApplyPreference(app) });
           if (applyResult.success) {
             processedEdits.push({ originalPath: pending.originalPath, status: "applied" });
             return { ...result, applied: true, message: `Applied changes to "${pending.originalPath}"` };
@@ -184,7 +199,14 @@ export function createConfirmingToolExecutor(
       const pendingBulk = getPendingBulkEdit();
       const hasNewPending = pendingBulk && pendingBulk !== prevPendingBulkEdit;
       if (hasNewPending && !toolCallFailed && pendingBulk.items.length > 0) {
-        const selectedPaths = await promptForBulkEditConfirmation(app, pendingBulk.items);
+        const approvedPaths: string[] = [];
+        const needsReview = pendingBulk.items.filter(item => {
+          if (!autoApprovesNoteWrite(item.path, approval)) return true;
+          approvedPaths.push(item.path);
+          return false;
+        });
+        const reviewedPaths = needsReview.length ? await promptForBulkEditConfirmation(app, needsReview) : [];
+        const selectedPaths = [...approvedPaths, ...reviewedPaths];
         if (getPendingBulkEdit() !== pendingBulk) return superseded();
         if (selectedPaths.length > 0) {
           const applyResult = await applyBulkEdit(app, selectedPaths);
@@ -242,6 +264,11 @@ export function createConfirmingToolExecutor(
       }
     }
 
+    if ((name === "create_note" || name === "update_note") && result.success === true &&
+        typeof result.path === "string" && getOpenFileAfterApplyPreference(app)) {
+      const file = app.vault.getAbstractFileByPath(result.path);
+      if (file instanceof TFile) await openSavedNote(app, file);
+    }
     return result;
   };
 

@@ -42,7 +42,15 @@ export function getOpenFileAfterApplyPreference(app: App): boolean {
   return stored === false || stored === "false" ? false : true;
 }
 
+const openFileListeners = new Set<() => void>();
+
+export function subscribeOpenFileAfterApply(listener: () => void): () => void {
+  openFileListeners.add(listener);
+  return () => { openFileListeners.delete(listener); };
+}
+
 export function setOpenFileAfterApplyPreference(app: App, value: boolean): void {
   // Stored as a string for the same reason: a boolean false would be dropped.
   app.saveLocalStorage(key("open-file-after-apply"), value ? "true" : "false");
+  for (const listener of openFileListeners) listener();
 }

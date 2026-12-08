@@ -1,5 +1,10 @@
 /** Strings for the shared modules themselves. Hosts may override any of them. */
 export const ja = {
+  "input.writeApproval": "書き込み確認",
+  "input.autoApproveWrites": "ノートの作成・編集を自動承認",
+  "input.writeTarget": "対象",
+  "input.chooseWriteTarget": "Any、ファイル、フォルダから選択",
+  "input.autoApproveChip": "自動承認",
   "nodeEditor.decisionType.noul": "Noul（確率）",
   "nodeEditor.decisionType.batch": "複数質問",
   "nodeEditor.decisionQuestions": "名前付きの質問（JSON）",

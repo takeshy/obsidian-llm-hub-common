@@ -289,13 +289,14 @@ export async function readNoteContext(
   return { success: true, path: file.path, searchTerm, matchCount: matches.length, matches };
 }
 
-// Create a new note
+export type BeforeNoteWrite = (path: string, content: string, original?: string) => Promise<string | undefined>;
 export async function createNote(
   app: App,
   name: string,
   content: string,
   folder?: string,
-  tags?: string
+  tags?: string,
+  beforeWrite?: BeforeNoteWrite,
 ): Promise<{ success: boolean; path?: string; error?: string }> {
   name = ensureMarkdownExtensionIfMissing(name);
   // Models often put the whole path in `name` ("skills/x/SKILL.md"); treat its
@@ -315,14 +316,16 @@ export async function createNote(
   const isTaken = async (path: string) => !!app.vault.getAbstractFileByPath(path) || await existsOnDisk(path);
 
   // Build full path
+  let folderToCreate: string | undefined;
   let fullPath = name;
   if (folder) {
     const targetFolder = findFolderByPath(app, folder);
     if (targetFolder) {
-      fullPath = `${targetFolder.path}/${name}`;
+      folder = targetFolder.path;
+      fullPath = `${folder}/${name}`;
     } else {
       // Create folder if it doesn't exist
-      if (!await existsOnDisk(folder)) await app.vault.createFolder(folder);
+      folderToCreate = folder;
       fullPath = `${folder}/${name}`;
     }
   }
@@ -351,6 +354,11 @@ export async function createNote(
   }
 
   try {
+    const error = await beforeWrite?.(fullPath, finalContent);
+    if (error) return { success: false, error };
+    if (folderToCreate && !app.vault.getAbstractFileByPath(folderToCreate) && !await existsOnDisk(folderToCreate)) {
+      await app.vault.createFolder(folderToCreate);
+    }
     await app.vault.create(fullPath, finalContent);
     // Vault events do not fire inside dot-folders, so tell the host directly
     // when a skill was created (e.g. by the skill-creator skill).
@@ -370,7 +378,8 @@ export async function updateNote(
   fileName?: string,
   activeNote?: boolean,
   newContent?: string,
-  mode: "replace" | "append" | "prepend" = "replace"
+  mode: "replace" | "append" | "prepend" = "replace",
+  beforeWrite?: BeforeNoteWrite,
 ): Promise<{ success: boolean; path?: string; error?: string }> {
   let file: TFile | null = null;
 
@@ -406,15 +415,19 @@ export async function updateNote(
 
   try {
     let finalContent = newContent;
+    const existingContent = beforeWrite || mode !== "replace" ? await app.vault.read(file) : "";
 
     if (mode === "append" || mode === "prepend") {
-      const existingContent = await app.vault.read(file);
       finalContent =
         mode === "append"
           ? `${existingContent}\n${newContent}`
           : `${newContent}\n${existingContent}`;
     }
 
+    const originalPath = file.path;
+    const error = await beforeWrite?.(originalPath, finalContent, existingContent);
+    if (error) return { success: false, error };
+    if (file.path !== originalPath) return { success: false, error: "The note moved before the edit could be applied." };
     await app.vault.modify(file, finalContent);
     return { success: true, path: file.path };
   } catch (error) {
@@ -726,6 +739,15 @@ export async function proposeEdit(
 // The remembered "open file after applying" choice lives in the shared package.
 export { getOpenFileAfterApplyPreference, setOpenFileAfterApplyPreference } from "../ui/preferences.js";
 
+/** A display failure after saving must not cause the model to retry a successful write. */
+export async function openSavedNote(app: App, file: TFile): Promise<void> {
+  try {
+    await app.workspace.getLeaf(false).openFile(file);
+  } catch (error) {
+    console.warn(`Could not open saved note "${file.path}"`, error);
+  }
+}
+
 // Apply the pending edit - actually writes to file
 // `options.openFile` defaults to true (preserving prior behavior for headless/automated
 // callers like Discord and workflow automation). Interactive chat call sites pass the
@@ -783,8 +805,7 @@ export async function applyEdit(
 
     // Open the file to show changes, unless the caller opted out
     if (options?.openFile ?? true) {
-      const leaf = app.workspace.getLeaf(false);
-      await leaf.openFile(file);
+      await openSavedNote(app, file);
     }
 
     const appliedPath = proposal.originalPath;

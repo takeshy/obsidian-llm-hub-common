@@ -4,3 +4,4 @@ export * from "./notes.js";
 export * from "./search.js";
 export * from "./timelineReader.js";
 export * from "./toolExecutor.js";
+export * from "./writeApprovalTarget.js";

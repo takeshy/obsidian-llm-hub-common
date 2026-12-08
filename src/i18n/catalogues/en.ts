@@ -1,5 +1,10 @@
 /** Strings for the shared modules themselves. Hosts may override any of them. */
 export const en = {
+  "input.writeApproval": "Write confirmation",
+  "input.autoApproveWrites": "Auto-approve note creation and edits",
+  "input.writeTarget": "Target",
+  "input.chooseWriteTarget": "Choose Any, a file, or a folder",
+  "input.autoApproveChip": "Auto-approve",
   "nodeEditor.decisionType.noul": "Noul (probability)",
   "nodeEditor.decisionType.batch": "Multiple questions",
   "nodeEditor.decisionQuestions": "Named questions (JSON)",

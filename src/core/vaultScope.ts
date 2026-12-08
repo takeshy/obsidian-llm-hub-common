@@ -85,3 +85,16 @@ export function assertVaultToolFileAllowed(file: TFile, folders: string[] | unde
     throw new Error(VAULT_TOOL_SCOPE_DENIED_MSG);
   }
 }
+
+export interface ChatWriteApproval {
+  enabled: boolean;
+  /** Empty selects Any. Folder selections include a trailing slash. */
+  target: string;
+}
+export const DEFAULT_CHAT_WRITE_APPROVAL: ChatWriteApproval = { enabled: false, target: "" };
+export function autoApprovesNoteWrite(path: string, approval?: ChatWriteApproval): boolean {
+  if (approval?.enabled !== true || !normalizeVaultScopePath(path)) return false;
+  const target = approval.target;
+  if (typeof target !== "string") return false;
+  return target === "" || (target.endsWith("/") ? path.startsWith(target) : path === target);
+}

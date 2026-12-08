@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { App } from "obsidian";
+import { TFile, type App } from "obsidian";
+import { applyEdit, getOpenFileAfterApplyPreference, openSavedNote } from "../vault/notes.js";
 
 const state = vi.hoisted(() => ({
   pendingEdit: null as { originalPath: string; newContent: string; originalContent: string; createdAt: number } | null,
@@ -21,7 +22,8 @@ vi.mock("../vault/notes.js", () => ({
   applyDelete: vi.fn(), discardDelete: vi.fn(), applyRename: vi.fn(), discardRename: vi.fn(),
   applyBulkEdit: vi.fn(), discardBulkEdit: vi.fn(), applyBulkDelete: vi.fn(),
   discardBulkDelete: vi.fn(), applyBulkRename: vi.fn(), discardBulkRename: vi.fn(),
-  getOpenFileAfterApplyPreference: () => false,
+  getOpenFileAfterApplyPreference: vi.fn(() => false),
+  openSavedNote: vi.fn(),
 }));
 vi.mock("../ui/workflow/EditConfirmationModal.js", () => ({
   promptForConfirmation: vi.fn(async () => { state.confirmCalls++; return state.confirm; }),
@@ -38,6 +40,7 @@ const pending = (path: string, createdAt: number) =>
   ({ originalPath: path, newContent: "new", originalContent: "old", createdAt });
 
 beforeEach(() => {
+  vi.clearAllMocks();
   state.pendingEdit = null;
   state.applied = [];
   state.discarded = [];
@@ -105,6 +108,28 @@ describe("createConfirmingToolExecutor", () => {
 
     expect(state.confirmCalls).toBe(0);
     expect(state.applied).toEqual([]);
+  });
+
+  it.each([true, false])("uses openFile=%s for scoped auto-approval and slash commands", async openFile => {
+    vi.mocked(getOpenFileAfterApplyPreference).mockReturnValue(openFile);
+    for (const slash of [false, true]) {
+      const wrapper = createConfirmingToolExecutor(async () => {
+        state.pendingEdit = pending("Notes/a.md", 3);
+        return { success: true };
+      }, app, () => slash, () => {}, { enabled: !slash, target: "Notes/" });
+      await wrapper.executeToolCall("propose_edit", {});
+      expect(applyEdit).toHaveBeenLastCalledWith(app, { openFile });
+    }
+    expect(state.confirmCalls).toBe(0);
+  });
+
+  it.each([true, false])("uses openFile=%s for successful direct chat writes", async openFile => {
+    vi.mocked(getOpenFileAfterApplyPreference).mockReturnValue(openFile);
+    const file = new TFile();
+    const host = { vault: { getAbstractFileByPath: () => file } } as unknown as App;
+    const wrapper = createConfirmingToolExecutor(async () => ({ success: true, path: "New.md" }), host, () => false, () => {});
+    for (const name of ["create_note", "update_note"]) await wrapper.executeToolCall(name, {});
+    expect(openSavedNote).toHaveBeenCalledTimes(openFile ? 2 : 0);
   });
 
   it("writes without asking when the send is allowed to", async () => {

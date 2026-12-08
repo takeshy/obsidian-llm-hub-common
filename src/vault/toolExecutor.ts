@@ -26,6 +26,7 @@ import {
   readNote,
   readNoteContext,
   updateNote,
+  type BeforeNoteWrite,
   type PdfInputMode,
 } from "./notes.js";
 import {
@@ -46,6 +47,7 @@ export type VaultToolResult = Record<string, unknown>;
  * rest through to `executeHostTool`.
  */
 export interface VaultToolExecutionContext {
+  beforeNoteWrite?: BeforeNoteWrite;
   listNotesLimit?: number;
   maxNoteChars?: number;
   /** Confine the tools to `vaultToolAllowedFolders`. Both are required to take effect. */
@@ -266,7 +268,8 @@ async function run<C extends VaultToolExecutionContext>(
       if (!name) return { success: false, error: "Required parameter 'name' is missing" };
       if (args.content == null) return { success: false, error: "Required parameter 'content' is missing" };
       if (!isPathInScope(folder ? `${folder}/${name}` : name, context)) return deny();
-      return createNote(app, name, asString(args.content) || "", folder, asString(args.tags));
+      return createNote(app, name, asString(args.content) || "", folder, asString(args.tags),
+        async (path, content) => isPathInScope(path, context) ? context?.beforeNoteWrite?.(path, content) : VAULT_TOOL_SCOPE_DENIED_MSG);
     }
 
     case "update_note": {
@@ -278,6 +281,7 @@ async function run<C extends VaultToolExecutionContext>(
         args.activeNote as boolean | undefined,
         asString(args.newContent),
         (asString(args.mode) as "replace" | "append" | "prepend") || "replace",
+        context?.beforeNoteWrite,
       );
     }
 

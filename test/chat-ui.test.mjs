@@ -9,10 +9,31 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { useVoiceConversation, configureSpeechPopupRunner } from "../dist/chat/speechPopup.js";
 import { readAloud, stopReadingAloud, VOICE_CHAT_MARKER } from "../dist/chat/voiceChat.js";
 import { MessageList, MessageBubble, MessageContent, Composer, InputArea, CollapsedInput, HistoryList, Attachments, ModelSelector, filterModelOptions, VaultToolMenu, ChipSelector, VaultToolButton, McpServerToggles, EnabledMcpServers, InputButtons, SearchSelector, ModelDropdown, ModelRow, HistoryLimit, SourceBadges, ToolsUsed, SkillsUsed, VaultToolSection, ChatLayout, HeaderButton, SidebarWidthButton, SaveNoteButton, VaultToolControl, ReadAloudChip, VoiceConversationChip, ChipRow } from "../dist/index.js";
+import { getOpenFileAfterApplyPreference, setOpenFileAfterApplyPreference } from "../dist/ui/preferences.js";
 const h = React.createElement;
 const render = element => { let tree; act(() => { tree = TestRenderer.create(element); }); return tree; };
 const buttons = tree => tree.root.findAllByType("button");
 const baseComposer = { classPrefix: "gemini-helper", textareaRef: createRef(), textarea: { value: "draft", onChange() {} }, canSend: true, isLoading: false, onSend() {}, sendLabel: "send", stopLabel: "stop" };
+
+test("Vault menu and edit dialog share the persisted open-file checkbox", () => {
+  const storage = new Map();
+  const app = { loadLocalStorage: key => storage.get(key), saveLocalStorage: (key, value) => storage.set(key, value) };
+  const props = { classPrefix: "test", containerRef: createRef(), modes: [], open: true,
+    writeApproval: { enabled: true, target: "", app, onToggle() {}, onChooseTarget() {} } };
+  const tree = render(h(VaultToolControl, props));
+  const writeRows = () => tree.root.findAllByProps({ className: "test-vault-tool-speech-row" }).map(row => row.children[0]);
+  assert.deepEqual(writeRows(), ["Auto-approve note creation and edits", "Target", "Open file after applying"]);
+  const checkbox = () => tree.root.findAllByType("label").find(row => row.children.includes("Open file after applying")).findByType("input");
+  assert.equal(checkbox().props.checked, true);
+  act(() => checkbox().props.onChange({ target: { checked: false } }));
+  assert.equal(getOpenFileAfterApplyPreference(app), false);
+  act(() => tree.update(h(VaultToolControl, { ...props, open: false })));
+  act(() => tree.update(h(VaultToolControl, props)));
+  assert.equal(checkbox().props.checked, false);
+  act(() => setOpenFileAfterApplyPreference(app, true));
+  assert.equal(checkbox().props.checked, true);
+  act(() => tree.unmount());
+});
 
 test("mobile Gemini collapse and expand retain draft and attachments", () => {
   function MobileChat() {
