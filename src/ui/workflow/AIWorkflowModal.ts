@@ -12,8 +12,8 @@ import { findFileMentionOccurrences, findLiteralOccurrences, type MentionOccurre
 import { workflowHost, workflowTracing, type WorkflowChatChunk } from "../../workflow/host.js";
 import type { StreamChunkUsage } from "../../core/usage.js";
 import type { WorkflowAttachment } from "../../workflow/host.js";
-import type { GenerationContext, SidebarNode, WorkflowNodeType, ExecutionStep } from "../../workflow/types.js";
-import { findWorkflowBlocks, normalizeYamlText } from "../../workflow/parser.js";
+import type { GenerationContext, SidebarNode, ExecutionStep } from "../../workflow/types.js";
+import { findWorkflowBlocks, normalizeYamlText, parseWorkflowNodes, parseWorkflowFromMarkdown } from "../../workflow/parser.js";
 import { ExecutionHistoryManager } from "../../workflow/history.js";
 import { renderDiffView, createDiffViewToggle, formatLineComments, type DiffRendererState } from "./DiffRenderer.js";
 import { WorkflowGenerationModal } from "./WorkflowGenerationModal.js";
@@ -895,9 +895,9 @@ export class AIWorkflowModal extends Modal {
       const options = findWorkflowBlocks(pastedText);
       if (options.length === 0) {
         // Fallback: try parsing as raw YAML
-        const parsed = parseWorkflowResponse(pastedText);
+        const { result: parsed, error } = parseWorkflowResponseWithError(pastedText);
         if (!parsed) {
-          new Notice(t("workflow.generation.parseFailed"));
+          new Notice(error || t("workflow.generation.parseFailed"));
           return;
         }
         // Return as normal result (will be built into markdown by save logic)
@@ -934,6 +934,13 @@ export class AIWorkflowModal extends Modal {
         }
       }
 
+      try {
+        for (const block of options) parseWorkflowFromMarkdown(block.raw);
+      } catch (error) {
+        new Notice(formatError(error));
+        return;
+      }
+
       // Save as raw markdown
       const outputPathTemplate = this.outputPathEl?.value?.trim() || `${"workflows"}/{{name}}`;
       const result: AIWorkflowResult = {
@@ -953,9 +960,9 @@ export class AIWorkflowModal extends Modal {
       this.close();
     } else {
       // Modify mode: parse YAML and return nodes
-      const result = parseWorkflowResponse(pastedText);
+      const { result, error } = parseWorkflowResponseWithError(pastedText);
       if (!result) {
-        new Notice(t("workflow.generation.parseFailed"));
+        new Notice(error || t("workflow.generation.parseFailed"));
         return;
       }
 
@@ -2560,14 +2567,7 @@ export function parseWorkflowResponseWithError(response: string): { result: AIWo
     yaml = normalizeYamlText(yaml);
     type ParsedWorkflow = {
       name?: string;
-      nodes?: Array<{
-        id?: string;
-        type?: string;
-        next?: string;
-        trueNext?: string;
-        falseNext?: string;
-        [key: string]: unknown;
-      }>;
+      nodes?: unknown[];
     };
     let parsedValue: unknown;
     try {
@@ -2584,7 +2584,7 @@ export function parseWorkflowResponseWithError(response: string): { result: AIWo
       return { result: null, error: "Parsed YAML has no 'nodes' array at the top level." };
     }
 
-    const nodes: SidebarNode[] = parsed.nodes.map((node, index) => {
+    const nodes: SidebarNode[] = parseWorkflowNodes(parsed.nodes).map((node) => {
       const { id, type, next, trueNext, falseNext, ...properties } = node;
 
       const stringProps: Record<string, string> = {};
@@ -2601,8 +2601,8 @@ export function parseWorkflowResponseWithError(response: string): { result: AIWo
       }
 
       const sidebarNode: SidebarNode = {
-        id: String(id || `node-${index + 1}`),
-        type: (type || "variable") as WorkflowNodeType,
+        id,
+        type,
         properties: stringProps,
       };
 

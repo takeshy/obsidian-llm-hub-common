@@ -4,5 +4,6 @@ export * from "./note.js";
 export * from "./file.js";
 export * from "./prompt.js";
 export * from "./http.js";
+export * from "./mcp.js";
 export * from "./integration.js";
 export * from "./script.js";

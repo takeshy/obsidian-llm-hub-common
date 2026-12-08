@@ -1209,7 +1209,9 @@ export class WorkflowExecutor {
               mcpInput.args = replaceVariables(node.properties["args"], context);
             }
 
-            const mcpAppInfo = await workflowHost().runMcpNode?.({ node, context, app: this.app, callbacks: promptCallbacks, abortSignal: options?.abortSignal });
+            const host = workflowHost();
+            if (!host.runMcpNode) throw new Error(`Node "${node.id}" uses type "${node.type}", which this plugin does not support.`);
+            const mcpAppInfo = await host.runMcpNode({ node, context, app: this.app, callbacks: promptCallbacks, abortSignal: options?.abortSignal });
 
             // Show MCP App UI if available
             const showMcpApp = (promptCallbacks as { showMcpApp?: (info: unknown) => Promise<void> } | undefined)?.showMcpApp;
@@ -1358,7 +1360,9 @@ export class WorkflowExecutor {
             };
             log(node.id, node.type, `Executing shell command: ${shellCommand}`, "info", shellInput);
 
-            await workflowHost().runShellNode?.({ node, context, app: this.app, callbacks: promptCallbacks, abortSignal: options?.abortSignal });
+            const host = workflowHost();
+            if (!host.runShellNode) throw new Error(`Node "${node.id}" uses type "${node.type}", which this plugin does not support.`);
+            await host.runShellNode({ node, context, app: this.app, callbacks: promptCallbacks, abortSignal: options?.abortSignal });
 
             const shellSaveTo = node.properties["saveTo"];
             const shellResult = shellSaveTo

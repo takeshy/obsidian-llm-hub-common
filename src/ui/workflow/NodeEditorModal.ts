@@ -509,6 +509,8 @@ export class NodeEditorModal extends Modal {
         this.addTextArea(container, "args", t("nodeEditor.mcpArgs"), t("nodeEditor.mcpArgs.placeholder"));
         this.addTextArea(container, "headers", t("nodeEditor.mcpHeaders"), t("nodeEditor.mcpHeaders.placeholder"));
         this.addTextField(container, "saveTo", t("nodeEditor.saveTo"), t("nodeEditor.saveTo.mcpResult"));
+        this.addTextField(container, "saveImageTo", t("nodeEditor.saveImageTo"), "images");
+        this.addTextField(container, "saveFileTo", t("nodeEditor.saveFileTo"), "files");
         break;
 
       case "obsidian-command":

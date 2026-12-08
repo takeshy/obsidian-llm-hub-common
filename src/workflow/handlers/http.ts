@@ -140,7 +140,7 @@ function isBinaryMimeType(mimeType: string): boolean {
 }
 
 // Helper function to get file extension from MIME type
-function getMimeExtension(mimeType: string): string {
+export function getMimeExtension(mimeType: string): string {
   const mimeToExt: Record<string, string> = {
     "image/png": "png",
     "image/jpeg": "jpg",
@@ -151,6 +151,12 @@ function getMimeExtension(mimeType: string): string {
     "image/bmp": "bmp",
     "image/tiff": "tiff",
     "application/pdf": "pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+    "text/csv": "csv",
+    "text/markdown": "md",
+    "audio/mp4": "m4a",
     "application/zip": "zip",
     "application/x-zip-compressed": "zip",
     "application/octet-stream": "bin",

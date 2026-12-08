@@ -1,7 +1,7 @@
 import { isBatchDecision, isChoiceDecision, parseDecisionBranches } from "./decisionOptions.js";
 import { parseYaml, stringifyYaml } from "obsidian";
 import { t } from "../i18n/index.js";
-import { Workflow, WorkflowEdge, WorkflowNode, WorkflowOptions, isWorkflowNodeType, normalizeValue } from "./types.js";
+import { Workflow, WorkflowEdge, WorkflowNode, WorkflowOptions, type WorkflowNodeType, isWorkflowNodeType, normalizeValue } from "./types.js";
 
 // Workflow code block types
 export interface WorkflowCodeBlock {
@@ -205,16 +205,23 @@ export function replaceWorkflowBlock(
   return content.slice(0, block.start) + serialized + content.slice(block.end);
 }
 
-// Parser types
-interface FrontmatterWorkflowNode {
-  id?: unknown;
-  type?: unknown;
-  next?: unknown;
-  trueNext?: unknown;
-  falseNext?: unknown;
-  [key: string]: unknown;
-}
+type ParsedNode = Record<string, unknown> & { id: string; type: WorkflowNodeType };
 
+export function parseWorkflowNodes(nodes: unknown[]): ParsedNode[] {
+  return nodes.map((value, index) => {
+    const fallbackId = `node-${index + 1}`;
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error(`Node "${fallbackId}" must be an object with a type.`);
+    }
+    const raw = value as Record<string, unknown>;
+    const id = normalizeValue(raw.id) || fallbackId;
+    if (!isWorkflowNodeType(raw.type)) {
+      if (raw.type == null || raw.type === "") throw new Error(`Node "${id}" is missing its type.`);
+      throw new Error(`Node "${id}" has unknown type "${normalizeValue(raw.type)}".`);
+    }
+    return { ...raw, id, type: raw.type };
+  });
+}
 
 export function parseWorkflowFromMarkdown(content: string): Workflow {
   const blocks = findWorkflowBlocks(content);
@@ -234,7 +241,7 @@ export function parseWorkflowFromMarkdown(content: string): Workflow {
       ? (block.yaml.workflow as Record<string, unknown>)
       : block.yaml;
   const workflowData = workflowContainer as {
-    nodes?: FrontmatterWorkflowNode[];
+    nodes?: unknown[];
     options?: WorkflowOptions;
   };
 
@@ -242,7 +249,7 @@ export function parseWorkflowFromMarkdown(content: string): Workflow {
     throw new Error("Invalid workflow block");
   }
 
-  const nodesList: FrontmatterWorkflowNode[] = workflowData.nodes;
+  const nodesList = parseWorkflowNodes(workflowData.nodes);
 
   // Parse options
   const options: WorkflowOptions | undefined = workflowData.options;
@@ -254,18 +261,8 @@ export function parseWorkflowFromMarkdown(content: string): Workflow {
     options,
   };
 
-  for (let i = 0; i < nodesList.length; i++) {
-    const rawNode = nodesList[i];
-    if (!rawNode || typeof rawNode !== "object") {
-      continue;
-    }
-
-    const id = normalizeValue(rawNode.id) || `node-${i + 1}`;
-    const typeRaw = rawNode.type;
-    if (!isWorkflowNodeType(typeRaw)) {
-      continue;
-    }
-
+  for (const rawNode of nodesList) {
+    const { id, type: typeRaw } = rawNode;
     const properties: Record<string, string> = {};
     for (const [key, value] of Object.entries(rawNode)) {
       if (
@@ -300,13 +297,7 @@ export function parseWorkflowFromMarkdown(content: string): Workflow {
 
   // Build node index map for back-reference validation
   const nodeIndexMap = new Map<string, number>();
-  for (let i = 0; i < nodesList.length; i++) {
-    const rawNode = nodesList[i];
-    if (rawNode && typeof rawNode === "object") {
-      const id = normalizeValue(rawNode.id) || `node-${i + 1}`;
-      nodeIndexMap.set(id, i);
-    }
-  }
+  nodesList.forEach((node, i) => nodeIndexMap.set(node.id, i));
 
   // Identify while nodes
   const whileNodeIds = new Set<string>();
@@ -343,15 +334,7 @@ export function parseWorkflowFromMarkdown(content: string): Workflow {
 
   for (let i = 0; i < nodesList.length; i++) {
     const rawNode = nodesList[i];
-    if (!rawNode || typeof rawNode !== "object") {
-      continue;
-    }
-
-    const id = normalizeValue(rawNode.id) || `node-${i + 1}`;
-    const typeRaw = rawNode.type;
-    if (!isWorkflowNodeType(typeRaw) || !workflow.nodes.has(id)) {
-      continue;
-    }
+    const { id, type: typeRaw } = rawNode;
 
     if (typeRaw === "decision" && isChoiceDecision(workflow.nodes.get(id)!)) {
       const branches = parseDecisionBranches(workflow.nodes.get(id)!.properties.branches || "");
@@ -379,8 +362,7 @@ export function parseWorkflowFromMarkdown(content: string): Workflow {
           addEdge(id, falseNext, "false");
         }
       } else if (i < nodesList.length - 1) {
-        const fallbackId =
-          normalizeValue(nodesList[i + 1]?.id) || `node-${i + 2}`;
+        const fallbackId = nodesList[i + 1].id;
         if (fallbackId !== id && nodeIds.has(fallbackId)) {
           addEdge(id, fallbackId, "false");
         }
@@ -395,8 +377,7 @@ export function parseWorkflowFromMarkdown(content: string): Workflow {
           addEdge(id, next);
         }
       } else if (i < nodesList.length - 1) {
-        const fallbackId =
-          normalizeValue(nodesList[i + 1]?.id) || `node-${i + 2}`;
+        const fallbackId = nodesList[i + 1].id;
         if (fallbackId !== id && nodeIds.has(fallbackId)) {
           addEdge(id, fallbackId);
         }

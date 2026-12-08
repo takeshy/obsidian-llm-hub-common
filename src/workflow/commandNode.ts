@@ -70,13 +70,16 @@ export function attachmentsFromVariables(
     } catch {
       continue;
     }
-    if (!isFileExplorerData(parsed) || parsed.contentType !== "binary" || !parsed.data) continue;
-    attachments.push({
-      name: parsed.basename,
-      type: attachmentKindForMimeType(parsed.mimeType),
-      mimeType: parsed.mimeType,
-      data: parsed.data,
-    });
+    const files: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
+    for (const file of files) {
+      if (!isFileExplorerData(file) || file.contentType !== "binary" || !file.data) continue;
+      attachments.push({
+        name: file.basename,
+        type: attachmentKindForMimeType(file.mimeType),
+        mimeType: file.mimeType,
+        data: file.data,
+      });
+    }
   }
   return attachments;
 }

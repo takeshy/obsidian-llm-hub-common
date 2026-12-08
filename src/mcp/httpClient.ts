@@ -3,7 +3,7 @@
 
 import { requestUrl } from "obsidian";
 import type { McpServerConfig } from "../core/mcpTypes.js";
-import type { McpToolInfo, McpAppResult, McpAppUiResource } from "../core/message.js";
+import type { McpToolInfo, McpAppResult, McpAppUiResource, McpResourceContents } from "../core/message.js";
 import { requireMcpApproval } from "./approval.js";
 import { mapToolCallToAppResult, mapResourceReadResult } from "./clientUtils.js";
 import { mcpClientInfo } from "./clientInfo.js";
@@ -78,37 +78,10 @@ export interface McpToolsListResult {
   cacheScope?: "private" | "public";
 }
 
-export interface McpToolCallResult {
-  content: Array<{
-    type: "text" | "image" | "resource";
-    text?: string;
-    data?: string;
-    mimeType?: string;
-    resource?: {
-      uri: string;
-      mimeType?: string;
-      text?: string;
-    };
-  }>;
-  isError?: boolean;
-  structuredContent?: Record<string, unknown>;
-  _meta?: {
-    ui?: {
-      resourceUri: string;
-    };
-    "ui/resourceUri"?: string;
-  };
-}
+export type McpToolCallResult = McpAppResult;
 
-// MCP resource read result
 export interface McpResourceReadResult {
-  contents: Array<{
-    uri: string;
-    mimeType?: string;
-    text?: string;
-    blob?: string;  // Base64 encoded binary
-    _meta?: McpAppUiResource["_meta"];
-  }>;
+  contents: McpResourceContents[];
 }
 
 /**
@@ -436,16 +409,14 @@ export class McpHttpClient implements IMcpClient {
     return mapToolCallToAppResult(result);
   }
 
-  async readResource(uri: string): Promise<McpAppUiResource | null> {
-    if (!this.initialized) {
-      await this.initialize();
-    }
+  async readResourceContents(uri: string): Promise<McpResourceReadResult> {
+    if (!this.initialized) await this.initialize();
+    return await this.sendRequest("resources/read", { uri }) as McpResourceReadResult;
+  }
 
+  async readResource(uri: string): Promise<McpAppUiResource | null> {
     try {
-      const result = await this.sendRequest("resources/read", {
-        uri,
-      }) as McpResourceReadResult;
-      return mapResourceReadResult(result);
+      return mapResourceReadResult(await this.readResourceContents(uri));
     } catch (error) {
       console.error(`Failed to read resource ${uri}:`, error);
       return null;

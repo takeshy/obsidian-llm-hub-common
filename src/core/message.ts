@@ -149,16 +149,22 @@ export interface McpAppUiResource {
   };
 }
 
+export interface McpResourceContents {
+  uri: string;
+  mimeType?: string;
+  text?: string;
+  blob?: string;
+  _meta?: McpAppUiResource["_meta"];
+}
+
 export interface McpAppContent {
-  type: "text" | "image" | "resource";
+  type: "text" | "image" | "audio" | "resource" | "resource_link";
+  uri?: string;
+  name?: string;
   text?: string;
   data?: string;
   mimeType?: string;
-  resource?: {
-    uri: string;
-    mimeType?: string;
-    text?: string;
-  };
+  resource?: McpResourceContents;
 }
 
 export interface McpAppInfo {

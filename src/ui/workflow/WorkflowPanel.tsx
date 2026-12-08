@@ -713,8 +713,12 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
     const menu = new Menu();
     const nodeTypeLabels = getNodeTypeLabels();
 
+    const host = workflowHost();
     for (const nodeType of ADDABLE_NODE_TYPES) {
-      if (nodeType === "decision" && !workflowHost().runDecisionNode) continue;
+      if ((nodeType === "decision" && !host.runDecisionNode)
+        || (nodeType === "shell" && !host.runShellNode)
+        || (nodeType === "mcp" && !host.runMcpNode)
+        || (nodeType === "rag-sync" && !host.runRagSyncNode)) continue;
       menu.addItem((item) => {
         item.setTitle(nodeTypeLabels[nodeType]);
         item.onClick(() => addNode(nodeType));
@@ -758,7 +762,7 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
     let currentYaml: string;
     if (nodes.length === 0) {
       const content = await app.vault.read(workflowFile);
-      const match = content.match(/```[ \t]*(?:hub-workflow|workflow)\n([\s\S]*?)\n```/);
+      const match = content.match(/```[ \t]*(?:hub-workflow|llm-workflow|workflow)\r?\n([\s\S]*?)\r?\n```/);
       if (!match) {
         new Notice(t("workflow.noWorkflowToModify"));
         return;
@@ -810,6 +814,7 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
         name: result.name,
         nodes: result.nodes,
       });
+      setLoadError(null);
       new Notice(t("workflow.modifiedSuccessfully"));
     }
   };
@@ -1424,6 +1429,7 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
           <button
             ref={addBtnRef}
             className={cls("workflow-sidebar-add-btn")}
+            disabled={!!loadError}
             onClick={showAddNodeMenu}
             title={t("workflow.addNode")}
           >
@@ -1477,6 +1483,7 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
         <label className={cls("workflow-option")}>
           <input
             type="checkbox"
+            disabled={!!loadError}
             checked={showProgress}
             onChange={(event) => {
               const nextShowProgress = event.currentTarget.checked;

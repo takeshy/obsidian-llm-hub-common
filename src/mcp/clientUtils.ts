@@ -11,6 +11,7 @@ export function mapToolCallToAppResult(result: McpToolCallResult): McpAppResult 
   return {
     content: result.content?.map(c => ({
       type: c.type,
+      ...(c.type === "resource_link" ? { uri: c.uri, name: c.name } : {}),
       text: c.text,
       data: c.data,
       mimeType: c.mimeType,

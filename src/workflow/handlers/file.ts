@@ -266,48 +266,14 @@ export async function handleFileExplorerNode(
   }
 }
 
-// Handle file-save node - save FileExplorerData as a file in the vault
-export async function handleFileSaveNode(
-  node: WorkflowNode,
-  context: ExecutionContext,
-  app: App
-): Promise<void> {
-  const sourceProp = node.properties["source"];
-  const pathProp = node.properties["path"];
+/** Keep a server-supplied filename within the workflow's chosen destination folder. */
+export function workflowBasename(value: string): string {
+  const leaf = value.split(/[\\/]/).pop() ?? "";
+  return leaf.replace(/[<>:"|?*\x00-\x1f]/g, "_").trim().replace(/^\.+|[. ]+$/g, "")
+    .replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/i, "_$1");
+}
 
-  if (!sourceProp) {
-    throw new Error("file-save node requires 'source' property");
-  }
-  if (!pathProp) {
-    throw new Error("file-save node requires 'path' property");
-  }
-
-  // Get the source variable value
-  const sourceValue = context.variables.get(sourceProp);
-  if (!sourceValue || typeof sourceValue !== "string") {
-    throw new Error(`Source variable '${sourceProp}' not found or not a string`);
-  }
-
-  // Parse FileExplorerData
-  let fileData: FileExplorerData;
-  try {
-    fileData = JSON.parse(sourceValue) as FileExplorerData;
-    if (!fileData.data || !fileData.contentType) {
-      throw new Error("Invalid FileExplorerData structure");
-    }
-  } catch {
-    throw new Error(`Source variable '${sourceProp}' is not valid FileExplorerData JSON`);
-  }
-
-  // Resolve path with variables
-  let filePath = replaceVariables(pathProp, context);
-
-  // Add extension if not present
-  if (!filePath.includes(".") && fileData.extension) {
-    filePath = `${filePath}.${fileData.extension}`;
-  }
-  assertWorkflowPathAllowed(context, filePath);
-
+async function writeWorkflowFile(app: App, filePath: string, fileData: FileExplorerData): Promise<void> {
   // Ensure parent folder exists
   const folderPath = filePath.substring(0, filePath.lastIndexOf("/"));
   if (folderPath) {
@@ -335,12 +301,57 @@ export async function handleFileSaveNode(
       await app.vault.create(filePath, fileData.data);
     }
   }
+}
 
-  // Save path to variable if specified
-  const savePathTo = node.properties["savePathTo"];
-  if (savePathTo) {
-    context.variables.set(savePathTo, filePath);
+// Handle file-save node - save one file at an explicit path, or named files in a folder.
+export async function handleFileSaveNode(
+  node: WorkflowNode,
+  context: ExecutionContext,
+  app: App
+): Promise<void> {
+  const { source, path, savePathTo } = node.properties;
+  if (!source) throw new Error("file-save node requires 'source' property");
+  if (!path) throw new Error("file-save node requires 'path' property");
+  const value = context.variables.get(source);
+  if (typeof value !== "string" || !value) {
+    throw new Error(`Source variable '${source}' not found or not a string`);
   }
+
+  const destination = replaceVariables(path, context);
+  const folder = destination.endsWith("/");
+  let parsed: FileExplorerData | FileExplorerData[];
+  try {
+    parsed = JSON.parse(value) as FileExplorerData | FileExplorerData[];
+  } catch {
+    throw new Error(`Source variable '${source}' is not valid FileExplorerData JSON`);
+  }
+  const files = Array.isArray(parsed) ? parsed : [parsed];
+  if (Array.isArray(parsed) && !folder) throw new Error("Saving a list of files requires a folder path ending in /");
+  const usedNames = new Set<string>();
+  const paths = files.map(file => {
+    if (typeof file?.data !== "string" || (file.contentType !== "binary" && file.contentType !== "text")) {
+      throw new Error(`Source variable '${source}' is not valid FileExplorerData JSON`);
+    }
+    let target = destination;
+    if (folder) {
+      const basename = workflowBasename(file.basename || "");
+      if (!basename) throw new Error("Missing filename for folder destination");
+      const dot = basename.lastIndexOf(".");
+      const stem = dot < 0 ? basename : basename.slice(0, dot);
+      const suffix = dot < 0 ? "" : basename.slice(dot);
+      let name = basename;
+      for (let i = 2; usedNames.has(name.normalize("NFC").toLowerCase()); i++) name = `${stem}-${i}${suffix}`;
+      usedNames.add(name.normalize("NFC").toLowerCase());
+      target = destination === "/" ? name : destination + name;
+    } else if (!destination.split("/").pop()?.includes(".") && file.extension) {
+      target += "." + workflowBasename(file.extension);
+    }
+    assertWorkflowPathAllowed(context, target);
+    return target;
+  });
+
+  for (const [index, file] of files.entries()) await writeWorkflowFile(app, paths[index], file);
+  if (savePathTo) context.variables.set(savePathTo, Array.isArray(parsed) ? JSON.stringify(paths) : paths[0]);
 }
 
 // Handle open node - open a file in Obsidian

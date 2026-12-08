@@ -258,7 +258,9 @@ Call MCP server tool.
 - **tool** (required): Tool name to call
 - **args** (optional): JSON object with arguments (supports {{variables}})
 - **headers** (optional): JSON headers (e.g., authentication)
-- **saveTo** (optional): Variable for result
+- **saveTo** (optional): Variable for the text blocks joined with newlines
+- **saveFileTo** (optional): Variable for inline image/audio files, embedded text or binary resources, and resource links read through this MCP server. Use file-save with source set to this variable and a folder path ending in / to save every file without a command node. Plain text tool messages go to saveTo.
+- **saveImageTo** (optional): Variable for image blocks. One image is stored as FileExplorerData, multiple as an ordered array, and none as an empty array. Set the next command's **attachments** to this variable name to pass the images to a vision model.
 
 **Example**:
 \`\`\`yaml
@@ -391,8 +393,8 @@ Select file from vault or enter new path.
 #### file-save
 Save FileExplorerData as file.
 - **source** (required): Variable containing FileExplorerData
-- **path** (required): Path to save (extension auto-added if missing)
-- **savePathTo** (optional): Variable for final file path
+- **path** (required): File path (extension auto-added if missing), or folder path ending in / to use each returned filename. A list of files requires a folder path. Existing files at the destination are overwritten.
+- **savePathTo** (optional): Final file path, or a JSON list of paths for a file list
 
 **Example** (save generated image):
 \`\`\`yaml

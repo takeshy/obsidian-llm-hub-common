@@ -1,23 +1,15 @@
 import { isBatchDecision, isChoiceDecision } from "./decisionOptions.js";
 import { App, TFile } from "obsidian";
-import { SidebarNode, isWorkflowNodeType, normalizeValue, type WorkflowOptions } from "./types.js";
+import { SidebarNode, normalizeValue, type WorkflowOptions } from "./types.js";
 import {
   findWorkflowBlocks,
+  parseWorkflowNodes,
   replaceWorkflowBlock,
   serializeWorkflowBlock,
 } from "./parser.js";
 import { getEditHistoryManager } from "../core/editHistory.js";
+import { formatError } from "../core/error.js";
 import { t } from "../i18n/index.js";
-
-interface WorkflowBlockNode {
-  id?: unknown;
-  type?: unknown;
-  next?: unknown;
-  trueNext?: unknown;
-  falseNext?: unknown;
-  [key: string]: unknown;
-}
-
 
 export interface WorkflowBlockData {
   name?: string;
@@ -50,7 +42,7 @@ export function loadFromCodeBlock(content: string): LoadResult {
       ? (block.yaml.workflow as Record<string, unknown>)
       : block.yaml;
   const workflowData = workflowContainer as {
-    nodes?: WorkflowBlockNode[];
+    nodes?: unknown[];
     name?: unknown;
     options?: unknown;
   };
@@ -62,19 +54,14 @@ export function loadFromCodeBlock(content: string): LoadResult {
   const nodeIndexMap = new Map<string, number>();
   const whileNodeIds = new Set<string>();
 
-  // First pass: collect node info
-  for (let i = 0; i < workflowData.nodes.length; i++) {
-    const rawNode = workflowData.nodes[i];
-    if (!rawNode || typeof rawNode !== "object") {
-      continue;
-    }
-
-    const typeRaw = rawNode.type;
-    if (!isWorkflowNodeType(typeRaw)) {
-      continue;
-    }
-
-    const id = normalizeValue(rawNode.id) || `node-${i + 1}`;
+  let parsedNodes;
+  try {
+    parsedNodes = parseWorkflowNodes(workflowData.nodes);
+  } catch (error) {
+    return { data: null, error: formatError(error) };
+  }
+  for (const [i, rawNode] of parsedNodes.entries()) {
+    const { id, type: typeRaw } = rawNode;
     nodeIndexMap.set(id, i);
     if (typeRaw === "while") {
       whileNodeIds.add(id);
