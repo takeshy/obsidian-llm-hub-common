@@ -85,6 +85,10 @@ export default function MessageBubble({
   onOpenWorkflow,
   onFork,
 }: MessageBubbleProps) {
+  const images = [
+    ...(message.generatedImages ?? []).map((image, index) => ({ ...image, alt: `Generated image ${index + 1}`, source: "generated" })),
+    ...(message.mcpImages ?? []).map(image => ({ ...image, alt: image.name, source: "mcp" })),
+  ];
   const isUser = message.role === "user";
   const [copied, setCopied] = useState(false);
   const [expandedMcpApps, setExpandedMcpApps] = useState<Set<number>>(new Set());
@@ -397,9 +401,9 @@ export default function MessageBubble({
   };
 
   // Download image - vault save on mobile, download on desktop
-  const handleDownloadImage = async (mimeType: string, base64Data: string, index: number) => {
-    const extension = mimeType.split("/")[1] || "png";
-    const fileName = `generated-image-${Date.now()}-${index}.${extension}`;
+  const handleDownloadImage = async (mimeType: string, base64Data: string, index: number, source: string) => {
+    const extension = /^image\/([a-z0-9-]+)(?:\+[a-z0-9.-]+)?$/i.exec(mimeType)?.[1] ?? "png";
+    const fileName = `${source}-image-${Date.now()}-${index}.${extension}`;
 
     if (Platform.isMobile) {
       // Mobile: Save to vault (download doesn't work on mobile)
@@ -652,14 +656,13 @@ export default function MessageBubble({
         </div>
       )}
 
-      {/* Generated images display */}
-      {message.generatedImages && message.generatedImages.length > 0 && (
+      {images.length > 0 && (
         <div className={`${classPrefix}-generated-images`}>
-          {message.generatedImages.map((image, index) => (
+          {images.map((image, index) => (
             <div key={index} className={`${classPrefix}-generated-image-container`}>
               <img
                 src={`data:${image.mimeType};base64,${image.data}`}
-                alt={`Generated image ${index + 1}`}
+                alt={image.alt}
                 className={`${classPrefix}-generated-image`}
               />
               <div className={`${classPrefix}-image-actions`}>
@@ -673,7 +676,7 @@ export default function MessageBubble({
                 </button>
                 <button
                   className={`${classPrefix}-image-btn`}
-                  onClick={() => void handleDownloadImage(image.mimeType, image.data, index)}
+                  onClick={() => void handleDownloadImage(image.mimeType, image.data, index, image.source)}
                   title={t("message.downloadImage")}
                 >
                   <Download size={14} />

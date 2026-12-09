@@ -4,7 +4,7 @@
 import { createMcpClient } from "./factory.js";
 import type { IMcpClient } from "./httpClient.js";
 import type { McpServerConfig } from "../core/mcpTypes.js";
-import type { McpToolInfo, McpAppInfo } from "../core/message.js";
+import type { Attachment, McpAppContent, McpToolInfo, McpAppInfo } from "../core/message.js";
 import type { ToolDefinition, ToolPropertyDefinition } from "../core/provider.js";
 import { tracing } from "../core/tracingHooks.js";
 import { formatError } from "../core/error.js";
@@ -234,7 +234,21 @@ export function isMcpTool(tool: ToolDefinition): tool is McpToolDefinition {
 /**
  * Result from MCP tool execution
  */
+export function mcpChatOutput(content: McpAppContent[]): { result: string; attachments?: Attachment[] } {
+  const text: string[] = [];
+  const attachments: Attachment[] = [];
+  for (const block of content) {
+    if (block.type === "text" && block.text) text.push(block.text);
+    if (block.type === "image" && typeof block.data === "string" && block.data && block.mimeType?.startsWith("image/")) {
+      const extension = block.mimeType.slice(6).split(/[+;]/)[0];
+      attachments.push({ type: "image", name: `mcp-image-${attachments.length + 1}.${extension}`, mimeType: block.mimeType, data: block.data });
+    }
+  }
+  return { result: text.join("\n"), ...(attachments.length ? { attachments } : {}) };
+}
+
 export interface McpToolResult {
+  attachments?: Attachment[];
   result?: string;
   error?: string;
   mcpApp?: McpAppInfo;  // MCP Apps UI info if available
@@ -299,21 +313,14 @@ export function createMcpToolExecutor(
       // Use callToolWithUi to get full result including UI metadata
       const appResult = await client.callToolWithUi(tool.mcpToolName, args, skipApproval);
 
-      // Extract text content for the result
-      const textContents = appResult.content
-        .filter(c => c.type === "text" && c.text)
-        .map(c => c.text!);
-
+      const output = mcpChatOutput(appResult.content);
       if (appResult.isError) {
-        const errorMsg = `MCP tool execution failed: ${textContents.join("\n")}`;
+        const errorMsg = `MCP tool execution failed: ${output.result}`;
         tracing.spanEnd(spanId, { error: errorMsg });
         return { error: errorMsg };
       }
 
-      const result: McpToolResult = {
-        result: textContents.join("\n"),
-      };
-
+      const result: McpToolResult = output;
       // MCP Apps declare the UI on tools/list. Some older servers repeat it
       // on tools/call, so accept both locations and both metadata shapes.
       const resourceUri = appResult._meta?.ui?.resourceUri
@@ -375,7 +382,7 @@ export interface McpToolset {
   tools: McpToolDefinition[];
   /** Whether the name is one of this toolset's tools. */
   has(name: string): boolean;
-  execute(name: string, args: Record<string, unknown>): Promise<{ result?: string; error?: string; mcpApp?: McpAppInfo }>;
+  execute(name: string, args: Record<string, unknown>): Promise<McpToolResult>;
   /** Close the sessions the toolset opened. */
   cleanup(): Promise<void>;
 }
@@ -395,10 +402,7 @@ export async function createMcpToolset(
   return {
     tools,
     has: name => names.has(name),
-    async execute(name, args) {
-      const result = await executor.execute(name, args);
-      return result.error ? { error: result.error } : { result: result.result, mcpApp: result.mcpApp };
-    },
+    execute: executor.execute,
     cleanup: () => executor.cleanup(),
   };
 }

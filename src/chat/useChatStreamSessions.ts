@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { Message } from "../core/message.js";
+import type { Attachment, Message } from "../core/message.js";
 import type { CliSessionInfo } from "./chatUtils.js";
 import { generateChatId } from "./chatId.js";
 import type { SaveChatOptions } from "./useChatHistories.js";
@@ -43,6 +43,8 @@ export interface ChatStreamSessionsOptions {
 export interface ChatStreamSessionsApi {
   isLoading: boolean;
   setIsLoading: Dispatch<SetStateAction<boolean>>;
+  streamingMcpImages: Attachment[];
+  setStreamingMcpImages: Dispatch<SetStateAction<Attachment[]>>;
   streamingContent: string;
   setStreamingContent: Dispatch<SetStateAction<string>>;
   streamingThinking: string;
@@ -71,6 +73,7 @@ export interface ChatStreamSessionsApi {
  */
 export function useChatStreamSessions(options: ChatStreamSessionsOptions): ChatStreamSessionsApi {
   const [isLoading, setIsLoading] = useState(false);
+  const [streamingMcpImages, setStreamingMcpImages] = useState<Attachment[]>([]);
   const [streamingContent, setStreamingContent] = useState("");
   const [streamingThinking, setStreamingThinking] = useState("");
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -105,6 +108,7 @@ export function useChatStreamSessions(options: ChatStreamSessionsOptions): ChatS
         setIsLoading(false);
         setStreamingContent("");
         setStreamingThinking("");
+        setStreamingMcpImages([]);
         abortControllerRef.current = null;
       } else if (myAbortController) {
         const bgList = backgroundAbortControllersRef.current;
@@ -133,6 +137,7 @@ export function useChatStreamSessions(options: ChatStreamSessionsOptions): ChatS
     setIsLoading(false);
     setStreamingContent("");
     setStreamingThinking("");
+    setStreamingMcpImages([]);
   }, []);
 
   const abortActiveStream = useCallback(() => {
@@ -155,6 +160,8 @@ export function useChatStreamSessions(options: ChatStreamSessionsOptions): ChatS
   return {
     isLoading,
     setIsLoading,
+    streamingMcpImages,
+    setStreamingMcpImages,
     streamingContent,
     setStreamingContent,
     streamingThinking,

@@ -68,7 +68,7 @@ export async function* executeGeminiTools(options: {
     let result: unknown;
     try {
       result = await options.execute(call.name, call.args);
-      tracing.spanEnd(span, { output: result });
+      tracing.spanEnd(span, { output: withoutToolResultAttachments(result) });
     } catch (error) {
       tracing.spanEnd(span, { error: error instanceof Error ? error.message : String(error) });
       throw error;

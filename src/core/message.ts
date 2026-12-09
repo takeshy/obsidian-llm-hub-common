@@ -35,6 +35,7 @@ export interface Message {
   generatedImages?: GeneratedImage[];  // 生成された画像
   thinking?: string;  // モデルの思考内容（thinkingモデル用）
   skillsUsed?: string[];  // Names of active skills used
+  mcpImages?: Attachment[];  // Inline image previews returned by MCP tools
   mcpApps?: McpAppInfo[];  // MCP Apps with UI (MCP Apps拡張)
   usage?: StreamChunkUsage;  // Token usage and cost
   elapsedMs?: number;        // Response time in milliseconds

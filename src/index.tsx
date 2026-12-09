@@ -1,3 +1,4 @@
+import type { Attachment } from "./core/message.js";
 import type { App } from "obsidian";
 import { getOpenFileAfterApplyPreference, setOpenFileAfterApplyPreference, subscribeOpenFileAfterApply } from "./ui/preferences.js";
 import { useSyncExternalStore, Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode, type Ref, type TextareaHTMLAttributes, type MouseEvent } from "react";
@@ -10,6 +11,7 @@ export interface ChatMessage {
   content: string;
   timestamp: number;
   thinking?: string;
+  mcpImages?: Attachment[];
 }
 export type { StyleProps } from "./types.js";
 import type { StyleProps } from "./types.js";
@@ -47,6 +49,7 @@ export function SaveNoteButton({ classPrefix: p, state, title, disabled, onClick
 
 export interface MessageListProps<M extends ChatMessage> extends StyleProps {
   messages: readonly M[];
+  streamingMcpImages?: Attachment[];
   streamingContent: string;
   streamingThinking: string;
   isLoading: boolean;
@@ -56,7 +59,8 @@ export interface MessageListProps<M extends ChatMessage> extends StyleProps {
   renderStreamingMessage: (message: ChatMessage & { role: "assistant" }) => ReactNode;
 }
 
-export function MessageList<M extends ChatMessage>({ classPrefix: p, messages, streamingContent, streamingThinking, isLoading, containerRef, emptyState, renderMessage, renderStreamingMessage }: MessageListProps<M>) {
+export function MessageList<M extends ChatMessage>({ classPrefix: p, messages, streamingMcpImages, streamingContent, streamingThinking, isLoading, containerRef, emptyState, renderMessage, renderStreamingMessage }: MessageListProps<M>) {
+  const hasStreamingMessage = Boolean(streamingContent || streamingThinking || streamingMcpImages?.length);
   let source: string | null = null;
   return <div className={`${p}-messages`} ref={containerRef}>
     {messages.length === 0 && !streamingContent && emptyState}
@@ -67,8 +71,8 @@ export function MessageList<M extends ChatMessage>({ classPrefix: p, messages, s
       }
       return <Fragment key={index}>{renderMessage(message, index, message.role === "assistant" ? source : null)}</Fragment>;
     })}
-    {(streamingContent || streamingThinking) && renderStreamingMessage({ role: "assistant", content: streamingContent, timestamp: Date.now(), thinking: streamingThinking || undefined })}
-    {isLoading && !streamingContent && !streamingThinking && <div className={`${p}-loading`}>
+    {hasStreamingMessage && renderStreamingMessage({ mcpImages: streamingMcpImages, role: "assistant", content: streamingContent, timestamp: Date.now(), thinking: streamingThinking || undefined })}
+    {isLoading && !hasStreamingMessage && <div className={`${p}-loading`}>
       <span className={`${p}-loading-dot`} /><span className={`${p}-loading-dot`} /><span className={`${p}-loading-dot`} />
     </div>}
   </div>;

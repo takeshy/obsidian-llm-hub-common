@@ -37,6 +37,7 @@ function harness(history: Message[] = []): Harness {
     messages: history,
     setMessages: update => { screen = typeof update === "function" ? update(screen) : update; },
     setIsLoading: value => { loading.push(value as boolean); },
+    setStreamingMcpImages: () => {},
     setStreamingContent: () => {},
     setStreamingThinking: () => {},
     abortControllerRef: { current: null },
@@ -55,6 +56,26 @@ function harness(history: Message[] = []): Harness {
 
 describe("runChatTurn", () => {
   beforeEach(() => setTracingHandler(null));
+
+  it("shows MCP images as they arrive and keeps them with a failed or detached turn", async () => {
+    const h = harness();
+    const show = vi.fn();
+    h.ui.setStreamingMcpImages = show;
+    const image = { type: "image", name: "one.png", mimeType: "image/png", data: "AQ==" } as const;
+    const second = { ...image, name: "two.png" };
+    await runChatTurn(h.ui, {
+      prepare: () => ({ userMessage: user("fetch"), trace: { name: "chat" } }),
+      run: async turn => {
+        turn.addMcpImages([image]);
+        expect(show).toHaveBeenLastCalledWith([image]);
+        h.detach();
+        turn.addMcpImages([second]);
+        throw Error("model unavailable");
+      },
+    });
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(h.saved[0].at(-1)?.mcpImages).toEqual([image, second]);
+  });
 
   it("keeps the new chat's UI and controller when preparation finishes after a switch", async () => {
     const h = harness([user("old history")]);

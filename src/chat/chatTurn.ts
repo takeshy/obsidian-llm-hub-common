@@ -1,5 +1,5 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
-import type { Message } from "../core/message.js";
+import type { Attachment, Message } from "../core/message.js";
 import { tracing } from "../core/tracingHooks.js";
 import type { CliSessionInfo } from "./chatUtils.js";
 import type { StreamSession } from "./useChatStreamSessions.js";
@@ -10,6 +10,7 @@ export interface ChatTurnUi {
   messages: Message[];
   setMessages: Dispatch<SetStateAction<Message[]>>;
   setIsLoading: Dispatch<SetStateAction<boolean>>;
+  setStreamingMcpImages: Dispatch<SetStateAction<Attachment[]>>;
   setStreamingContent: Dispatch<SetStateAction<string>>;
   setStreamingThinking: Dispatch<SetStateAction<string>>;
   abortControllerRef: MutableRefObject<AbortController | null>;
@@ -20,6 +21,7 @@ export interface ChatTurnUi {
 
 /** What a turn hands to the work it is running. */
 export interface ChatTurn {
+  addMcpImages: (attachments?: Attachment[]) => void;
   session: StreamSession;
   abortController: AbortController;
   traceId: string | null;
@@ -120,7 +122,20 @@ export async function runChatTurn<C = void>(ui: ChatTurnUi, request: ChatTurnReq
     metadata: start.trace.metadata,
   });
 
+  let mcpImages: Attachment[] = [];
+  const withMcpImages = (message: Message): Message => {
+    if (!mcpImages.length) return message;
+    if (session.isActive()) ui.setStreamingMcpImages([]);
+    return { ...message, mcpImages };
+  };
+
   const turn: ChatTurn = {
+    addMcpImages(attachments) {
+      const images = attachments?.filter(a => a.type === "image");
+      if (!images?.length) return;
+      mcpImages = [...mcpImages, ...images];
+      if (session.isActive()) ui.setStreamingMcpImages(mcpImages);
+    },
     session,
     abortController,
     traceId,
@@ -133,7 +148,7 @@ export async function runChatTurn<C = void>(ui: ChatTurnUi, request: ChatTurnReq
     const outcome: ChatTurnOutcome = "role" in result ? { message: result } : result;
 
     if (outcome.message) {
-      await session.saveResult([...history, userMessage, outcome.message], outcome.cliSession);
+      await session.saveResult([...history, userMessage, withMcpImages(outcome.message)], outcome.cliSession);
       tracing.traceEnd(traceId, {
         output: outcome.output ?? outcome.message.content,
         metadata: outcome.metadata,
@@ -149,7 +164,7 @@ export async function runChatTurn<C = void>(ui: ChatTurnUi, request: ChatTurnReq
     await session.saveResult([
       ...history,
       userMessage,
-      { role: "assistant", content: text, timestamp: Date.now() },
+      withMcpImages({ role: "assistant", content: text, timestamp: Date.now() }),
     ]);
     tracing.traceEnd(traceId, { output: text, metadata: { error: true } });
     tracing.score(traceId, { name: "status", value: 0, comment: text });

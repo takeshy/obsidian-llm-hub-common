@@ -37,6 +37,16 @@ describe("shared Gemini tool budget", () => {
 });
 
 describe("Interactions runner", () => {
+  it("sends MCP images from separate calls in order even when their generated names match", async () => {
+    const create = vi.fn().mockResolvedValueOnce(stream([...call("1"), ...call("2"), complete])).mockResolvedValueOnce(stream([complete]));
+    const execute = async (_name: string, args: Record<string, unknown>) => ({
+      result: "", attachments: [{ ...attachment, name: "photo.png", type: "image", mimeType: "image/png", data: args.path }],
+    });
+    await collect(runGeminiInteractions({ ...interactionBase, create, executeToolCall: execute }));
+    expect(create.mock.calls[1][0].input[2]).toEqual({ type: "user_input", content: [
+      { type: "image", data: "1", mime_type: "image/png" }, { type: "image", data: "2", mime_type: "image/png" },
+    ] });
+  });
   it("chains rounds, executes in order, strips result media and sends all results before deduplicated attachments", async () => {
     const create = vi.fn()
       .mockResolvedValueOnce(stream([{ event_type: "interaction.created", interaction: { id: "first" } }, ...call("1"), ...call("2"), complete]))
@@ -124,13 +134,14 @@ describe("GenerateContent tool runner", () => {
   it("preserves signed model parts and sends function responses before media", async () => {
     const create = vi.fn().mockResolvedValueOnce(stream([response([fc])])).mockResolvedValueOnce(stream([response([{ text: "answer" }])]));
     const chunks = await collect(runGeminiGenerateContentTools({ ...base, contents: [{ role: "user", parts: [{ text: "question" }] }], create,
-      executeToolCall: async () => ({ ok: true, attachments: [attachment, attachment] }),
+      executeToolCall: async () => ({ ok: true, attachments: [attachment, attachment, { ...attachment, type: "image", mimeType: "image/png", data: "UE5H" }] }),
     }));
     const contents = create.mock.calls[1][0];
     expect(contents[1].parts[0]).toBe(fc);
     expect(contents[2].parts).toEqual([
       { functionResponse: { id: "1", name: "read", response: { output: '{"ok":true}' } } },
       { inlineData: { mimeType: "application/pdf", data: "YWJj" } },
+      { inlineData: { mimeType: "image/png", data: "UE5H" } },
     ]);
     expect(chunks.at(-1)?.type).toBe("done");
   });

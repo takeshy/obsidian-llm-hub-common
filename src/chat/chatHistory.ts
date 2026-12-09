@@ -1,3 +1,4 @@
+import type { Attachment } from "../core/message.js";
 import { messageForPersistence, type ChatSession } from "./groundingPolicy.js";
 import type { Message } from "../core/message.js";
 import {
@@ -78,6 +79,7 @@ export async function messagesToMarkdown(
 		if (msg.imageGenerationUsed) metadata.imageGenerationUsed = msg.imageGenerationUsed;
 		if (msg.generatedImages) metadata.generatedImages = msg.generatedImages;
 		if (msg.skillsUsed) metadata.skillsUsed = msg.skillsUsed;
+		if (msg.mcpImages?.length) metadata.mcpImages = msg.mcpImages;
 		if (msg.mcpApps) metadata.mcpApps = msg.mcpApps;
 		if (msg.pendingEdit) metadata.pendingEdit = msg.pendingEdit;
 		if (msg.pendingEdits) metadata.pendingEdits = msg.pendingEdits;
@@ -212,6 +214,11 @@ export function parseMarkdownToMessages(content: string): { messages: Message[];
 						if (meta.imageGenerationUsed) message.imageGenerationUsed = meta.imageGenerationUsed as boolean;
 						if (meta.generatedImages) message.generatedImages = meta.generatedImages as Message["generatedImages"];
 						if (meta.skillsUsed) message.skillsUsed = meta.skillsUsed as string[];
+						if (Array.isArray(meta.mcpImages)) {
+							message.mcpImages = meta.mcpImages.filter((image): image is Attachment =>
+								image?.type === "image" && typeof image.name === "string" &&
+								typeof image.mimeType === "string" && image.mimeType.startsWith("image/") && typeof image.data === "string");
+						}
 						if (meta.mcpApps) message.mcpApps = meta.mcpApps as Message["mcpApps"];
 						if (meta.pendingEdit) message.pendingEdit = meta.pendingEdit as Message["pendingEdit"];
 						if (meta.pendingEdits) message.pendingEdits = meta.pendingEdits as Message["pendingEdits"];

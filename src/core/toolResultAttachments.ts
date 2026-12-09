@@ -32,6 +32,8 @@ export function withoutToolResultAttachments(result: unknown): unknown {
 export function dedupeAttachments(attachments: Attachment[]): Attachment[] {
   const seen = new Set<string>();
   return attachments.filter((attachment) => {
+    // MCP image blocks have no stable path. Two calls can return different images with the same name.
+    if (attachment.type === "image") return true;
     const key = attachment.sourcePath ?? attachment.name;
     if (seen.has(key)) return false;
     seen.add(key);

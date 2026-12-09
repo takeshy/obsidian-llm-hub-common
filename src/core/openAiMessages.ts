@@ -1,5 +1,7 @@
 import type { Attachment, Message } from "./message.js";
 
+import { dedupeAttachments } from "./toolResultAttachments.js";
+
 /** One part of a multimodal message body. */
 export type OpenAiContentPart =
   | { type: "text"; text: string }
@@ -24,6 +26,12 @@ function dataUrl(attachment: Attachment): string {
   return `data:${attachment.mimeType};base64,${attachment.data}`;
 }
 
+export function openAiAttachmentPart(attachment: Attachment): Exclude<OpenAiContentPart, { type: "text" }> {
+  return attachment.type === "image"
+    ? { type: "image_url", image_url: { url: dataUrl(attachment) } }
+    : { type: "file", file: { filename: attachment.name, file_data: dataUrl(attachment) } };
+}
+
 /**
  * Turn the canonical chat history into the OpenAI-compatible wire format.
  *
@@ -38,9 +46,9 @@ function dataUrl(attachment: Attachment): string {
  *   loses its `tool_calls`: an assistant tool-call with no answering `tool`
  *   message is rejected outright by an OpenAI-compatible endpoint, which would
  *   make the next message in that chat fail rather than just lose context.
- * - A PDF read by a tool cannot be sent from the `tool` message that mentions
+ * - An image or PDF returned by a tool cannot be sent from the `tool` message that mentions
  *   it, because a tool result carries no file parts. Those are queued and sent
- *   as a user message just before the next turn that can hold them, deduped by
+ *   as a user message just before the next turn that can hold them. PDFs are deduped by
  *   path so re-reading a file does not send it twice.
  * - `llmContent` is the body the sender built for the model (inlined
  *   attachment text, workspace context); `content` is what the chat shows.
@@ -59,25 +67,14 @@ export function buildOpenAiMessages<Arguments>(messages: Message[], systemPrompt
     messages.filter(m => m.role === "tool" && m.toolCallId).map(m => m.toolCallId),
   );
 
-  let pendingPdfs: Attachment[] = [];
-  const queuePdfs = (attachments: Attachment[] | undefined) => {
-    for (const attachment of attachments ?? []) {
-      if (attachment.type !== "pdf") continue;
-      const key = attachment.sourcePath ?? attachment.name;
-      if (pendingPdfs.some(queued => (queued.sourcePath ?? queued.name) === key)) continue;
-      pendingPdfs.push(attachment);
-    }
+  let pendingAttachments: Attachment[] = [];
+  const queueAttachments = (attachments: Attachment[] | undefined) => {
+    pendingAttachments.push(...(attachments ?? []).filter(a => a.type === "image" || a.type === "pdf"));
   };
-  const flushPdfs = () => {
-    if (pendingPdfs.length === 0) return;
-    result.push({
-      role: "user",
-      content: pendingPdfs.map(attachment => ({
-        type: "file" as const,
-        file: { filename: attachment.name, file_data: dataUrl(attachment) },
-      })),
-    });
-    pendingPdfs = [];
+  const flushAttachments = () => {
+    if (pendingAttachments.length === 0) return;
+    result.push({ role: "user", content: dedupeAttachments(pendingAttachments).map(openAiAttachmentPart) });
+    pendingAttachments = [];
   };
 
   for (const msg of messages) {
@@ -85,7 +82,7 @@ export function buildOpenAiMessages<Arguments>(messages: Message[], systemPrompt
 
     if (msg.role === "tool") {
       result.push({ role: "tool", content: msg.content, tool_call_id: msg.toolCallId });
-      queuePdfs(msg.attachments);
+      queueAttachments(msg.attachments);
       continue;
     }
 
@@ -93,7 +90,7 @@ export function buildOpenAiMessages<Arguments>(messages: Message[], systemPrompt
     const answeredCalls = (msg.toolCalls ?? [])
       .filter(call => resultsByCallId.has(call.id) || answeredElsewhere.has(call.id));
     if (msg.role === "assistant" && answeredCalls.length > 0) {
-      flushPdfs();
+      flushAttachments();
       const bundled = answeredCalls.filter(call => resultsByCallId.has(call.id));
       result.push({
         role: "assistant",
@@ -118,16 +115,16 @@ export function buildOpenAiMessages<Arguments>(messages: Message[], systemPrompt
         });
         // Re-attach a PDF read in an earlier turn, or the replayed result
         // claims a document the model can no longer see.
-        queuePdfs(answer.attachments);
+        queueAttachments(answer.attachments);
       }
       if (bundled.length > 0 && textBody) {
-        flushPdfs();
+        flushAttachments();
         result.push({ role: "assistant", content: textBody });
       }
       continue;
     }
 
-    flushPdfs();
+    flushAttachments();
     const multimodal = msg.role === "user"
       ? (msg.attachments ?? []).filter(a => a.type === "image" || a.type === "pdf")
       : [];
@@ -136,9 +133,7 @@ export function buildOpenAiMessages<Arguments>(messages: Message[], systemPrompt
         role: "user",
         content: [
           { type: "text", text: textBody },
-          ...multimodal.map((attachment): OpenAiContentPart => attachment.type === "image"
-            ? { type: "image_url", image_url: { url: dataUrl(attachment) } }
-            : { type: "file", file: { filename: attachment.name, file_data: dataUrl(attachment) } }),
+          ...multimodal.map(openAiAttachmentPart),
         ],
       });
       continue;
@@ -150,7 +145,7 @@ export function buildOpenAiMessages<Arguments>(messages: Message[], systemPrompt
       ...(msg.role === "assistant" && msg.thinking ? { reasoning_content: msg.thinking } : {}),
     });
   }
-  flushPdfs();
+  flushAttachments();
 
   return result;
 }

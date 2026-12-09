@@ -48,7 +48,7 @@ export type GeminiInteractionInputStep =
     type: "user_input";
     content: Array<
       | { type: "text"; text: string }
-      | { type: "document"; data: string; mime_type: string }
+      | { type: "document" | "image"; data: string; mime_type: string }
     >;
   };
 
@@ -102,7 +102,7 @@ export function buildGeminiInteractionAttachmentStep(
   return {
     type: "user_input",
     content: attachments.map(attachment => ({
-      type: "document",
+      type: attachment.mimeType.startsWith("image/") ? "image" : "document",
       data: attachment.data,
       mime_type: attachment.mimeType,
     })),
