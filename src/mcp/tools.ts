@@ -1,10 +1,11 @@
 // MCP Tools integration for Chat
 // Fetches tools from configured MCP servers and executes them
 
+import { mcpResultText } from "./clientUtils.js";
 import { createMcpClient } from "./factory.js";
 import type { IMcpClient } from "./httpClient.js";
 import type { McpServerConfig } from "../core/mcpTypes.js";
-import type { Attachment, McpAppContent, McpToolInfo, McpAppInfo } from "../core/message.js";
+import type { Attachment, McpAppContent, McpToolInfo, McpAppResult, McpAppInfo } from "../core/message.js";
 import type { ToolDefinition, ToolPropertyDefinition } from "../core/provider.js";
 import { tracing } from "../core/tracingHooks.js";
 import { formatError } from "../core/error.js";
@@ -234,17 +235,15 @@ export function isMcpTool(tool: ToolDefinition): tool is McpToolDefinition {
 /**
  * Result from MCP tool execution
  */
-export function mcpChatOutput(content: McpAppContent[]): { result: string; attachments?: Attachment[] } {
-  const text: string[] = [];
+export function mcpChatOutput(content: McpAppContent[], structuredContent?: McpAppResult["structuredContent"]): { result: string; attachments?: Attachment[] } {
   const attachments: Attachment[] = [];
   for (const block of content) {
-    if (block.type === "text" && block.text) text.push(block.text);
     if (block.type === "image" && typeof block.data === "string" && block.data && block.mimeType?.startsWith("image/")) {
       const extension = block.mimeType.slice(6).split(/[+;]/)[0];
       attachments.push({ type: "image", name: `mcp-image-${attachments.length + 1}.${extension}`, mimeType: block.mimeType, data: block.data });
     }
   }
-  return { result: text.join("\n"), ...(attachments.length ? { attachments } : {}) };
+  return { result: mcpResultText(content, structuredContent), ...(attachments.length ? { attachments } : {}) };
 }
 
 export interface McpToolResult {
@@ -313,7 +312,7 @@ export function createMcpToolExecutor(
       // Use callToolWithUi to get full result including UI metadata
       const appResult = await client.callToolWithUi(tool.mcpToolName, args, skipApproval);
 
-      const output = mcpChatOutput(appResult.content);
+      const output = mcpChatOutput(appResult.content, appResult.structuredContent);
       if (appResult.isError) {
         const errorMsg = `MCP tool execution failed: ${output.result}`;
         tracing.spanEnd(spanId, { error: errorMsg });

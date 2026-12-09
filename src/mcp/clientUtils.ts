@@ -1,8 +1,13 @@
 // Shared utilities for MCP client implementations
 
-import type { McpAppResult, McpAppUiResource } from "../core/message.js";
+import type { McpAppContent, McpAppResult, McpAppUiResource } from "../core/message.js";
 import type { McpServerConfig } from "../core/mcpTypes.js";
 import type { McpToolCallResult, McpResourceReadResult, IMcpClient } from "./httpClient.js";
+
+export function mcpResultText(content: McpAppContent[], structuredContent?: McpAppResult["structuredContent"]): string {
+  const text = content.filter(block => block.type === "text" && block.text).map(block => block.text).join("\n");
+  return text || (structuredContent === undefined ? "" : JSON.stringify(structuredContent));
+}
 
 /**
  * Map McpToolCallResult to McpAppResult (shared between HTTP and stdio transports)

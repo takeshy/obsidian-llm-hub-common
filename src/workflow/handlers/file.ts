@@ -326,7 +326,7 @@ export async function handleFileSaveNode(
     throw new Error(`Source variable '${source}' is not valid FileExplorerData JSON`);
   }
   const files = Array.isArray(parsed) ? parsed : [parsed];
-  if (Array.isArray(parsed) && !folder) throw new Error("Saving a list of files requires a folder path ending in /");
+  if (Array.isArray(parsed) && files.length > 0 && !folder) throw new Error("Saving a list of files requires a folder path ending in /");
   const usedNames = new Set<string>();
   const paths = files.map(file => {
     if (typeof file?.data !== "string" || (file.contentType !== "binary" && file.contentType !== "text")) {

@@ -1,4 +1,6 @@
 import type { McpAppContent, McpAppInfo, McpResourceContents } from "../../core/message.js";
+import { mcpResultText } from "../../mcp/clientUtils.js";
+import { getMcpAppResourceUri } from "../../mcp/tools.js";
 import { McpHttpClient } from "../../mcp/httpClient.js";
 import type { NodeRequest } from "../host.js";
 import type { FileExplorerData } from "../types.js";
@@ -110,16 +112,8 @@ export async function runWorkflowMcpNode({ node, context }: Pick<NodeRequest, "n
     // Call the tool with UI support
     const appResult = await client.callToolWithUi(toolName, args, node.properties["confirm"] === "false");
 
-    // Extract text content for the result
-    const textContents = appResult.content
-      .filter(c => c.type === "text" && c.text)
-      .map(c => c.text!);
-
-    if (appResult.isError) {
-      throw new Error(`MCP tool execution failed: ${textContents.join("\n")}`);
-    }
-
-    const result = textContents.join("\n");
+    const result = mcpResultText(appResult.content, appResult.structuredContent);
+    if (appResult.isError) throw new Error(`MCP tool execution failed: ${result}`);
 
     if (saveFileTo) {
       const files = await mcpOutputFiles(appResult.content, client);
@@ -145,14 +139,15 @@ export async function runWorkflowMcpNode({ node, context }: Pick<NodeRequest, "n
     }
 
     // Build MCP Apps UI info if available
-    if (appResult._meta?.ui?.resourceUri) {
+    const resourceUri = getMcpAppResourceUri(appResult._meta);
+    if (resourceUri) {
       // Fetch the UI resource
-      const uiResource = await client.readResource(appResult._meta.ui.resourceUri);
+      const uiResource = await client.readResource(resourceUri);
       mcpAppInfo = {
         serverUrl: url,
         serverHeaders: headers,
         serverConfig: { name: url, transport: "http", url, headers, enabled: true },
-        toolResult: appResult,
+        toolResult: { ...appResult, _meta: { ...appResult._meta, ui: { ...appResult._meta?.ui, resourceUri } } },
         uiResource,
       };
 

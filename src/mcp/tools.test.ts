@@ -19,7 +19,8 @@ it("forwards ordered inline images from chat MCP calls, preserves text, and drop
   const image = { type: "image" as const, mimeType: "image/png", data: "QUJD" };
   const call = vi.spyOn(McpHttpClient.prototype, "callToolRaw")
     .mockResolvedValueOnce({ content: [image] })
-    .mockResolvedValueOnce({ content: [image, { type: "text", text: "caption" }, { ...image, data: "REVG" }] })
+    .mockResolvedValueOnce({ content: [image, { type: "text", text: "caption" }, { ...image, data: "REVG" }], structuredContent: { count: 2 } })
+    .mockResolvedValueOnce({ content: [image], structuredContent: { count: 1 } })
     .mockResolvedValueOnce({ content: [{ type: "text", text: "done" }] })
     .mockResolvedValueOnce({ isError: true, content: [image, { type: "text", text: "failed" }] });
   const executor = createMcpToolExecutor([{ name: "mcp_photo", description: "photo",
@@ -30,6 +31,7 @@ it("forwards ordered inline images from chat MCP calls, preserves text, and drop
     const run = () => executor.execute("mcp_photo", {});
     expect(await run()).toMatchObject({ result: "", attachments: [{ ...image, name: "mcp-image-1.png" }] });
     expect(await run()).toMatchObject({ result: "caption", attachments: [image, { ...image, data: "REVG" }] });
+    expect(await run()).toMatchObject({ result: JSON.stringify({ count: 1 }), attachments: [image] });
     expect(await run()).toEqual({ result: "done" });
     expect(await run()).toEqual({ error: "MCP tool execution failed: failed" });
     expect(call).toHaveBeenCalledWith("photo", {}, false);

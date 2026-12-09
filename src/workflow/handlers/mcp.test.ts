@@ -94,7 +94,7 @@ it("keeps a single result usable with an explicit destination and clears it on t
   await handleFileSaveNode({ ...saveNode, properties: { ...saveNode.properties, path: "Exports/current" } }, context, app);
   expect(context.variables.get("saved")).toBe("Exports/current.zip");
   await runWorkflowMcpNode({ node: fileNode, context });
-  await handleFileSaveNode(saveNode, context, app);
+  await handleFileSaveNode({ ...saveNode, properties: { ...saveNode.properties, path: "Exports/current" } }, context, app);
   expect(context.variables.get("saved")).toBe("[]");
   expect(vault.createBinary).toHaveBeenCalledTimes(1);
 });
@@ -109,4 +109,30 @@ it("reads links only for explicit file output and propagates a failed resource r
   expect(read).not.toHaveBeenCalled();
   await expect(runWorkflowMcpNode({ node: fileNode, context })).rejects.toThrow("Read failed");
   expect(context.variables.has("files")).toBe(false);
+});
+
+it("stores structured-only output and opens a flat ui/resourceUri in the same workflow call", async () => {
+  const context: ExecutionContext = { variables: new Map(), logs: [] };
+  const structuredContent = { count: 0, rows: [] };
+  const resourceUri = "ui://reports/summary";
+  vi.spyOn(McpHttpClient.prototype, "callToolRaw").mockResolvedValue({
+    content: [], structuredContent, _meta: { "ui/resourceUri": resourceUri },
+  });
+  const read = vi.spyOn(McpHttpClient.prototype, "readResource").mockResolvedValue({
+    uri: resourceUri, mimeType: "text/html", text: "<p>Summary</p>",
+  });
+  const appInfo = await runWorkflowMcpNode({ node: { ...node, properties: { ...node.properties, saveUiTo: "ui" } }, context });
+  expect(read).toHaveBeenCalledWith(resourceUri);
+  expect(JSON.parse(String(context.variables.get("caption")))).toEqual(structuredContent);
+  expect(appInfo?.toolResult._meta?.ui?.resourceUri).toBe(resourceUri);
+  expect(JSON.parse(String(context.variables.get("ui")))).toEqual(appInfo);
+});
+
+it("ignores non-UI resource metadata in a workflow", async () => {
+  vi.spyOn(McpHttpClient.prototype, "callToolRaw").mockResolvedValue({
+    content: [], _meta: { ui: { resourceUri: "https://example.test/report" } },
+  });
+  const read = vi.spyOn(McpHttpClient.prototype, "readResource");
+  expect(await runWorkflowMcpNode({ node, context: { variables: new Map(), logs: [] } })).toBeUndefined();
+  expect(read).not.toHaveBeenCalled();
 });
