@@ -1,5 +1,5 @@
 import { TFile, loadPdfJs, type App } from "obsidian";
-import { PDFDocument } from "pdf-lib";
+import { slicePdfPages } from "./pdfSelection.js";
 import type { Attachment } from "../core/message.js";
 
 /** Base64 of a PDF inflates by 4/3 and providers cap a whole request near 32 MB. */
@@ -278,17 +278,10 @@ export async function readPdfAttachment(
     let to: number | undefined;
 
     if (hasPageRange) {
-      const source = await PDFDocument.load(bytes, { ignoreEncryption: true });
-      const totalPages = source.getPageCount();
-      from = startPage ?? 1;
-      to = Math.min(endPage ?? totalPages, totalPages);
-      if (from > totalPages) {
-        throw new RangeError(`startPage ${from} exceeds the PDF's ${totalPages} pages`);
-      }
-      const selected = await PDFDocument.create();
-      const indices = Array.from({ length: to - from + 1 }, (_, index) => from! - 1 + index);
-      for (const page of await selected.copyPages(source, indices)) selected.addPage(page);
-      bytes = await selected.save();
+      const selected = await slicePdfPages(bytes, startPage, endPage);
+      bytes = selected.bytes;
+      from = selected.from;
+      to = selected.to;
       pageRange = `${from}-${to}`;
     }
 
@@ -308,6 +301,9 @@ export async function readPdfAttachment(
     };
   } catch (error) {
     if (error instanceof RangeError) throw error;
+    if (error instanceof Error && error.name === "PasswordException") {
+      throw new Error("This PDF requires a password. Unlock it before reading its pages.");
+    }
     console.error(`Failed to read PDF "${file.path}" for attachment`, error);
     return null;
   }

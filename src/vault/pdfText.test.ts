@@ -1,3 +1,4 @@
+import { findPdfSection } from "./pdfSelection.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { TFile } from "obsidian";
 import * as obsidian from "obsidian";
@@ -138,5 +139,41 @@ describe("formatExtractedPdfText", () => {
 describe("computePdfPageLabel", () => {
   it("names the pages a chunk spans", () => {
     expect(computePdfPageLabel(5, 25, [0, 10, 20, 30], 24)).toBe("pages 1-3 of 24");
+  });
+});
+
+describe("reading a PDF section by bookmark", () => {
+  const bookmark = (title: string, dest: string | number[]) => ({ title, dest, items: [] });
+  const setup = (boundaryTop?: number) => {
+    const destroy = vi.fn(async () => {});
+    vi.spyOn(obsidian, "loadPdfJs").mockResolvedValue({
+      getDocument: () => ({ destroy, promise: Promise.resolve({
+        numPages: 40,
+        getOutline: async () => [
+          { ...bookmark("1. Introduction", "intro"), items: [bookmark("Background", [25])] },
+          { ...bookmark("Methods", [36]), dest: boundaryTop === undefined ? [36] : [36, { name: "XYZ" }, null, boundaryTop] },
+        ],
+        getPage: async () => ({ view: [0, 0, 600, 800] }),
+        getDestination: async () => [{ num: 99 }],
+        getPageIndex: async () => 22,
+      }) }),
+    });
+    const app = makeApp();
+    return { app, file: app.vault.getAbstractFileByPath("Docs/report.pdf"), destroy };
+  };
+  it("resolves named destinations, includes child bookmarks and stops at the next section", async () => {
+    const { app, file, destroy } = setup();
+    expect(await findPdfSection(app, file, "introduction")).toEqual({ startPage: 23, endPage: 36 });
+    expect(await findPdfSection(app, file, "Methods")).toEqual({ startPage: 37, endPage: 40 });
+    expect(destroy).toHaveBeenCalledTimes(2);
+  });
+  it("keeps the end of a section when the next heading starts halfway down a page", async () => {
+    const { app, file } = setup(400);
+    expect(await findPdfSection(app, file, "Introduction")).toEqual({ startPage: 23, endPage: 37 });
+  });
+  it("reports a missing section and closes the document", async () => {
+    const { app, file, destroy } = setup();
+    await expect(findPdfSection(app, file, "Appendix")).rejects.toThrow("No PDF bookmark matches");
+    expect(destroy).toHaveBeenCalledOnce();
   });
 });

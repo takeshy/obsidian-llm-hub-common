@@ -3,6 +3,7 @@ import { formatError } from "../core/error.js";
 import { workflowHost } from "../workflow/host.js";
 import { getEditHistoryManager } from "../core/editHistory.js";
 import type { Attachment } from "../core/message.js";
+import { findPdfSection } from "./pdfSelection.js";
 import { extractPdfText, readPdfAttachment, MAX_NATIVE_PDF_BYTES } from "./pdfText.js";
 import {
   compareFileLookupPriority,
@@ -146,6 +147,7 @@ export async function readNote(
   endPage?: number,
   startLine?: number,
   endLine?: number,
+  section?: string,
 ): Promise<{ success: boolean; content?: string; path?: string; error?: string; truncated?: boolean; attachments?: Attachment[]; startPage?: number; endPage?: number; startLine?: number; endLine?: number; totalLines?: number }> {
   let file: TFile | null = null;
 
@@ -187,6 +189,17 @@ export async function readNote(
       path: file.path,
       error: `"${file.path}" is not a readable note (unsupported file type "${extension || "none"}").`,
     };
+  }
+
+  if (section !== undefined) {
+    if (extension !== "pdf" || !section.trim() || [startPage, endPage, startLine, endLine].some(value => value !== undefined)) {
+      return { success: false, path: file.path, error: "Specify a PDF bookmark title without page or line ranges." };
+    }
+    try {
+      ({ startPage, endPage } = await findPdfSection(app, file, section));
+    } catch (error) {
+      return { success: false, path: file.path, error: formatError(error) };
+    }
   }
 
   if (extension === "pdf") {

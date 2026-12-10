@@ -75,7 +75,7 @@ export const VAULT_TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: "read_note",
     description:
-      "Read a supported vault file in Obsidian by name or by detecting the currently active file. Text files can select an inclusive 1-based line range with startLine and endLine. PDFs can select pages with startPage and endPage.",
+      "Read a supported vault file in Obsidian by name or by detecting the currently active file. Text files can select an inclusive 1-based line range with startLine and endLine. For an open PDF use activeNote. Select an inclusive range with startPage and endPage (set both for one page), or request a named section by its bookmark title.",
     parameters: {
       type: "object",
       properties: {
@@ -88,6 +88,7 @@ export const VAULT_TOOL_DEFINITIONS: ToolDefinition[] = [
           description:
             "If no filename provided, set to true to read the currently active note",
         },
+        section: { type: "string", description: "PDF bookmark title, e.g. Introduction. Includes subsections. On shared pages, use only content under the requested heading. Omit page and line ranges." },
         startPage: {
           type: "integer",
           description: "For PDFs, the 1-based first page to read (inclusive). Defaults to page 1.",

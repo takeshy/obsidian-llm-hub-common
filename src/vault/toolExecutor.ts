@@ -234,6 +234,7 @@ async function run<C extends VaultToolExecutionContext>(
         endPage,
         startLine,
         endLine,
+        asString(args.section),
       );
     }
 
