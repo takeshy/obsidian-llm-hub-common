@@ -27,7 +27,7 @@ export class EditConfirmationModal extends Modal {
   private openFileAfterApply = true;
   private filePath: string;
   private content: string;
-  private originalContent: string;
+  private originalContent?: string;
   private mode: string;
   private resolvePromise: ((value: EditConfirmationResult) => void) | null = null;
   private component: Component;
@@ -52,7 +52,7 @@ export class EditConfirmationModal extends Modal {
     super(app);
     this.filePath = filePath;
     this.content = content;
-    this.originalContent = originalContent || "";
+    this.originalContent = originalContent;
     this.mode = mode;
     this.component = new Component();
   }
@@ -118,8 +118,8 @@ export class EditConfirmationModal extends Modal {
 
     // Render diff view if we have original content, otherwise render markdown preview
     this.component.load();
-    if (this.originalContent || this.mode === "create") {
-      this.diffState = renderDiffView(previewContent, this.originalContent, this.content, {
+    if (this.originalContent !== undefined || this.mode === "create") {
+      this.diffState = renderDiffView(previewContent, this.originalContent ?? "", this.content, {
         enableComments: true,
         viewMode: getDiffViewModePreference(this.app),
       });
