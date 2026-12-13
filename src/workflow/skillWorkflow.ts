@@ -20,6 +20,20 @@ export interface SkillWorkflowEntry {
   vaultPath: string;
 }
 
+/** An exact ID wins. Accept skill/basename only if it identifies one active workflow. */
+export function resolveSkillWorkflowId(requested: string, workflows: ReadonlyMap<string, SkillWorkflowEntry>): string {
+  if (workflows.has(requested)) return requested;
+  let match: string | undefined;
+  for (const [id, { skill, workflowRef }] of workflows) {
+    const path = workflowRef.path;
+    const file = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+    if (requested !== `${skill.name}/${file}`) continue;
+    if (match !== undefined) return requested;
+    match = id;
+  }
+  return match ?? requested;
+}
+
 export interface SkillWorkflowRunOptions {
   /**
    * Folders the workflow's vault operations may touch; undefined or empty means
@@ -40,11 +54,12 @@ export interface SkillWorkflowRunOptions {
  */
 export async function runSkillWorkflow(
   app: App,
-  workflowId: string,
+  requestedId: string,
   variablesJson: string | undefined,
   workflows: Map<string, SkillWorkflowEntry>,
   options: SkillWorkflowRunOptions,
 ): Promise<Record<string, unknown>> {
+  const workflowId = resolveSkillWorkflowId(requestedId, workflows);
   const entry = workflows.get(workflowId);
   if (!entry) {
     return { error: `Unknown workflow ID: ${workflowId}. Available: ${[...workflows.keys()].join(", ")}` };

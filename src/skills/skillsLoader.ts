@@ -380,14 +380,8 @@ async function readAdapterSkillBody(app: App, metadata: SkillMetadata): Promise<
 /**
  * Build a system prompt section from loaded skills.
  *
- * Built-in skills are inlined in full (instructions, references, workflow /
- * script listings) because they are always-on and their bodies ship with the
- * plugin. Vault skills only contribute their name + description + workflow /
- * script capability list (IDs, descriptions, inputVariables) from SKILL.md
- * frontmatter; the instructions body and references/ contents stay lazy. In
- * API/Discord mode the LLM fetches the body via the `read_note` tool; in CLI
- * and Local-LLM mode it emits the `[READ_SKILL: skillName]` marker (vault
- * tools are not available in those modes).
+ * Built-in skills are inlined. Vault skills load instructions, registered
+ * workflow IDs and references on demand through read_skill or [READ_SKILL].
  */
 export function buildSkillSystemPrompt(skills: LoadedSkill[], options?: { cliMode?: boolean }): string {
   if (skills.length === 0) return "";
@@ -398,7 +392,8 @@ export function buildSkillSystemPrompt(skills: LoadedSkill[], options?: { cliMod
     const isBuiltin = isBuiltinSkillPath(skill.folderPath) || isRuntimeSkillPath(skill.folderPath) || !!skill.agentPluginContent;
 
     let section = `## Skill: ${skill.name}`;
-    if (isBuiltin) {
+    // Single-turn marker hosts can supply preloaded Vault instructions.
+    if (isBuiltin || (isCli && skill.instructions)) {
       section += `\n\n${skill.instructions}`;
       if (skill.references.length > 0) {
         section += `\n\n### References\n\n${skill.references.join("\n\n")}`;
@@ -427,19 +422,13 @@ export function buildSkillSystemPrompt(skills: LoadedSkill[], options?: { cliMod
       return section;
     }
 
-    // Vault skill — minimal section. Everything (workflow / script IDs,
-    // descriptions, inputVariables, instructions, references) lives in
-    // SKILL.md and is discovered by the LLM when it reads the file. The LLM
-    // cannot construct a correct `run_skill_workflow` / `run_skill_script`
-    // call without reading SKILL.md first — both the IDs and the required
-    // inputVariables live in the embedded `skill-capabilities` block there.
     if (skill.description) {
       section += `\n\n${skill.description}`;
     }
     sawLazyVaultSkill = true;
     section += isCli
-      ? `\n\nWorkflow / script IDs, their input variables, and full instructions all live in SKILL.md. Emit \`[READ_SKILL: ${skill.name}]\` on its own line (no backticks/code block) to receive the file as a follow-up user message, then invoke with the IDs you find.`
-      : `\n\nWorkflow / script IDs, their input variables, and full instructions live in SKILL.md. Call \`read_skill\` with \`${skill.name}\` before invoking this skill's tools.`;
+      ? `\n\nEmit \`[READ_SKILL: ${skill.name}]\` on its own line (no backticks/code block) to load the instructions and registered IDs. Use the returned workflowId exactly in [RUN_WORKFLOW: workflowId].`
+      : `\n\nCall \`read_skill\` with \`${skill.name}\` before invoking this skill's tools. Use the returned workflowId exactly.`;
     return section;
   });
 
@@ -448,8 +437,8 @@ export function buildSkillSystemPrompt(skills: LoadedSkill[], options?: { cliMod
   ];
   if (sawLazyVaultSkill) {
     header.push(isCli
-      ? "Vault skills show only their name and description here — their workflow / script list, input variables, and full instructions live in SKILL.md. Emit `[READ_SKILL: skillName]` on its own line to load it before invoking any of the skill's tools."
-      : "Vault skills show only their name and description here — their workflow / script list, input variables, and full instructions live in SKILL.md. Call `read_skill` with the active skill name before invoking any of its tools. Built-in skills are fully inlined above.");
+      ? "Emit `[READ_SKILL: skillName]` on its own line to load a Vault skill before invoking any of its tools."
+      : "Call `read_skill` with the active skill name before invoking any of its tools. Built-in skills are fully inlined above.");
   }
   header.push("Pass any required input variables to a workflow via the `variables` parameter as a JSON object. Infer values from the user's message when possible. If a required variable cannot be inferred, ask the user before calling the workflow.");
 
@@ -495,6 +484,11 @@ export async function buildChatSystemPromptSuffix(app: App, skills: SkillMetadat
 function buildWorkflowToolId(skillName: string, wf: SkillWorkflowRef): string {
   const base = wf.path.replace(/\.md$/, "").replace(/\//g, "_");
   return `${skillName}/${base}`;
+}
+
+/** Report the IDs registered from paths, including their directory components. */
+export function listSkillWorkflows(skill: SkillMetadata) {
+  return skill.workflows.map(wf => ({ ...wf, workflowId: buildWorkflowToolId(skill.name, wf) }));
 }
 
 /**

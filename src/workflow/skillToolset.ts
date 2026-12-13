@@ -38,7 +38,7 @@ export function createSkillToolset(app: App, skills: LoadedSkill[], options: Ski
   const scripts = options.runScript ? collectSkillScripts(skills) : new Map();
   const tools: ToolDefinition[] = [
     ...(skills.some(skill => !skill.instructions) ? [READ_SKILL_TOOL] : []),
-    ...(workflows.size > 0 ? [createSkillWorkflowTool({ readSkillMarker: options.readSkillMarker })] : []),
+    ...(workflows.size > 0 ? [createSkillWorkflowTool({ readSkillMarker: options.readSkillMarker, workflowIds: [...workflows.keys()] })] : []),
     ...(scripts.size > 0 ? [createSkillScriptTool({ readSkillMarker: options.readSkillMarker })] : []),
   ];
   const names = new Set(tools.map(tool => tool.name));

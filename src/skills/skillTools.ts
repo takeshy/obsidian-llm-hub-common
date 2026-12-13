@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import type { ToolDefinition } from "../core/provider.js";
 import type { SkillMetadata } from "./skillsLoader.js";
-import { readSkillBody } from "./skillsLoader.js";
+import { listSkillWorkflows, readSkillBody } from "./skillsLoader.js";
 
 export const READ_SKILL_TOOL_NAME = "read_skill";
 export const SKILL_WORKFLOW_TOOL_NAME = "run_skill_workflow";
@@ -55,6 +55,7 @@ export async function executeReadSkillTool(
     name: loaded.name,
     instructions: loaded.instructions,
     references: loaded.references,
+    workflows: listSkillWorkflows(skill),
   };
 }
 
@@ -62,19 +63,20 @@ export async function executeReadSkillTool(
  * Tool definition for running a workflow declared by an active agent skill.
  * Added dynamically, only while a skill with workflows is active.
  */
-export function createSkillWorkflowTool(options: SkillToolOptions): ToolDefinition {
+export function createSkillWorkflowTool(options: SkillToolOptions & { workflowIds?: string[] }): ToolDefinition {
   return {
     name: SKILL_WORKFLOW_TOOL_NAME,
     description:
       "Run a workflow provided by an active agent skill. Workflows can execute commands, HTTP requests, file operations, and more. "
-      + `For vault skills the workflow ID and its input variables are defined inside SKILL.md — you must read SKILL.md (via ${skillMdHint(options)}) before you can construct a correct call. `
+      + `For vault skills, use ${skillMdHint(options)} first to get the registered workflow IDs, instructions and input variables. `
       + "If the workflow fails, do NOT retry automatically — report the error to the user instead.",
     parameters: {
       type: "object",
       properties: {
         workflowId: {
           type: "string",
-          description: "The workflow ID to run (format: skillName/workflowName, discovered from the skill's SKILL.md)",
+          description: "Use the exact registered workflowId, including any directory prefix.",
+          ...(options.workflowIds?.length ? { enum: options.workflowIds } : {}),
         },
         variables: {
           type: "string",

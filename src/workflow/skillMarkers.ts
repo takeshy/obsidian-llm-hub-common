@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import type { LoadedSkill } from "../skills/skillsLoader.js";
-import { collectSkillWorkflows, readSkillBody } from "../skills/skillsLoader.js";
+import { collectSkillWorkflows, listSkillWorkflows, readSkillBody } from "../skills/skillsLoader.js";
 import { runSkillWorkflow } from "./skillWorkflow.js";
 
 /**
@@ -63,7 +63,9 @@ export async function processSkillMarkers(
       continue;
     }
     const loaded = await readSkillBody(app, skill);
+    const workflows = listSkillWorkflows(skill);
     const body = loaded.instructions
+      + (workflows.length ? `\n\nRegistered workflows (use the exact workflowId):\n${JSON.stringify(workflows)}` : "")
       + (loaded.references.length > 0 ? `\n\n### References\n\n${loaded.references.join("\n\n")}` : "");
     processedContent = processedContent.replace(match[0], `**Skill loaded: ${skillName}**`);
     resultSections.push(`Skill "${skillName}" SKILL.md:\n${body}`);
@@ -72,9 +74,10 @@ export async function processSkillMarkers(
   const skillWorkflowMap = collectSkillWorkflows(skills);
   for (const match of matchesOf(/\[RUN_WORKFLOW:\s*(.+?)\](?:\((\{[\s\S]*?\})\))?/g, content)) {
     if (signal?.aborted) return { processedContent, aborted: true };
-    const workflowId = match[1].trim();
-    const result = await runSkillWorkflow(app, workflowId, match[2] || undefined, skillWorkflowMap,
+    const requestedId = match[1].trim();
+    const result = await runSkillWorkflow(app, requestedId, match[2] || undefined, skillWorkflowMap,
       { vaultToolAllowedFolders: options.vaultToolAllowedFolders });
+    const workflowId = typeof result.workflowId === "string" ? result.workflowId : requestedId;
     const resultText = JSON.stringify(result, null, 2);
     processedContent = processedContent.replace(match[0], `**Workflow executed: ${workflowId}**\n\`\`\`json\n${resultText}\n\`\`\``);
     resultSections.push(`Workflow "${workflowId}" result:\n\`\`\`json\n${resultText}\n\`\`\``);
