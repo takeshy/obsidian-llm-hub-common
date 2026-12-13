@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import type { LoadedSkill } from "../skills/skillsLoader.js";
 import { collectSkillWorkflows, listSkillWorkflows, readSkillBody } from "../skills/skillsLoader.js";
-import { runSkillWorkflow } from "./skillWorkflow.js";
+import { runSkillWorkflow, type LiveWorkflowOptions } from "./skillWorkflow.js";
 
 /**
  * Maximum number of marker-driven agent iterations for CLI / Local-LLM paths.
@@ -10,6 +10,7 @@ import { runSkillWorkflow } from "./skillWorkflow.js";
 export const MAX_MARKER_AGENT_ITERATIONS = 5;
 
 export interface SkillMarkerOptions {
+  live?: LiveWorkflowOptions;
   signal?: AbortSignal;
   /** Folders the skill workflows may touch; undefined or empty means the whole vault. */
   vaultToolAllowedFolders?: string[];
@@ -76,7 +77,7 @@ export async function processSkillMarkers(
     if (signal?.aborted) return { processedContent, aborted: true };
     const requestedId = match[1].trim();
     const result = await runSkillWorkflow(app, requestedId, match[2] || undefined, skillWorkflowMap,
-      { vaultToolAllowedFolders: options.vaultToolAllowedFolders });
+      { vaultToolAllowedFolders: options.vaultToolAllowedFolders, live: options.live });
     const workflowId = typeof result.workflowId === "string" ? result.workflowId : requestedId;
     const resultText = JSON.stringify(result, null, 2);
     processedContent = processedContent.replace(match[0], `**Workflow executed: ${workflowId}**\n\`\`\`json\n${resultText}\n\`\`\``);

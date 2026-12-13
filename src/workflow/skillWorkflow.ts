@@ -34,7 +34,14 @@ export function resolveSkillWorkflowId(requested: string, workflows: ReadonlyMap
   return match ?? requested;
 }
 
+/** Per-call UI and cancellation state, supplied by Live, never by model arguments. */
+export interface LiveWorkflowOptions {
+  showWorkflowProgress: boolean;
+  signal: AbortSignal;
+}
+
 export interface SkillWorkflowRunOptions {
+  live?: LiveWorkflowOptions;
   /**
    * Folders the workflow's vault operations may touch; undefined or empty means
    * the whole vault. Required rather than optional: a host that confines its
@@ -45,8 +52,8 @@ export interface SkillWorkflowRunOptions {
 }
 
 /**
- * Run a workflow a skill offers, in the same execution modal the workflow panel
- * uses, and report the result to the model that asked for it.
+ * Run a workflow a skill offers and report the result to the model that asked for it.
+ * Live can hide the progress modal without suppressing prompts or approval dialogs.
  *
  * Failures come back as a value rather than an exception, with an instruction
  * not to retry: a workflow that failed usually needs the user, and a model left
@@ -102,9 +109,14 @@ export async function runSkillWorkflow(
 
   const executor = new WorkflowExecutor(app);
   const abortController = new AbortController();
-  const modal = new WorkflowExecutionModal(app, workflow, workflowDisplayName, abortController, () => {});
-  modal.open();
-  let executionModalRef: WorkflowExecutionModal | null = modal;
+  const live = options.live;
+  if (live?.signal.aborted) return { error: "Live request cancelled", workflowId, workflowPath: vaultPath };
+  const modal = !live || live.showWorkflowProgress
+    ? new WorkflowExecutionModal(app, workflow, workflowDisplayName, abortController, () => {})
+    : null;
+  modal?.open();
+  const cancel = () => abortController.abort();
+  live?.signal.addEventListener("abort", cancel, { once: true });
 
   const callbacks = {
     promptForFile: (defaultPath?: string, title?: string) =>
@@ -129,10 +141,10 @@ export async function runSkillWorkflow(
     },
     promptForPassword: async () => cryptoCache.getPassword() || promptForPassword(app),
     showMcpApp: async (mcpApp: McpAppInfo) => {
-      if (executionModalRef) await openMcpAppModal(app, mcpApp);
+      if (!abortController.signal.aborted) await openMcpAppModal(app, mcpApp);
     },
     onThinking: (nodeId: string, thinking: string) => {
-      executionModalRef?.updateThinking(nodeId, thinking);
+      modal?.updateThinking(nodeId, thinking);
     },
   };
 
@@ -140,7 +152,7 @@ export async function runSkillWorkflow(
     const result = await executor.execute(
       workflow,
       { variables },
-      (log) => executionModalRef?.updateFromLog(log),
+      (log) => modal?.updateFromLog(log),
       {
         workflowPath: vaultPath,
         workflowName: workflowDisplayName,
@@ -153,7 +165,7 @@ export async function runSkillWorkflow(
       callbacks,
     );
 
-    modal.setComplete(true);
+    modal?.setComplete(true);
 
     // Internal bookkeeping variables are not part of the answer.
     const outputVars: Record<string, string | number> = {};
@@ -174,13 +186,13 @@ export async function runSkillWorkflow(
       ...(savedFiles.length > 0 ? { savedFiles } : {}),
     };
   } catch (e) {
-    modal.setComplete(false);
+    modal?.setComplete(false);
     return {
       error: `Workflow execution failed: ${e instanceof Error ? e.message : String(e)}. Do not retry automatically — report the error to the user and ask how to proceed.`,
       workflowId,
       workflowPath: vaultPath,
     };
   } finally {
-    executionModalRef = null;
+    live?.signal.removeEventListener("abort", cancel);
   }
 }

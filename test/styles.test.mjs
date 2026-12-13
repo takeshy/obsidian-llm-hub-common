@@ -21,6 +21,12 @@ test("both plugin namespaces receive the same local UI and host mobile overrides
       assert.match(result, new RegExp(`\\.${prefix}-image-actions \\{[^}]*gap: 8px`, "s"));
       assert.match(result, new RegExp(`\\.${prefix}-mcp-app-expanded \\{[^}]*position: fixed`, "s"));
       assert.match(result, new RegExp(`\\.${prefix}-mcp-app-resize-handle \\{[^}]*cursor: nwse-resize`, "s"));
+      const selector = `${prefix}-workflow-selector`;
+      const desktop = result.indexOf(`.${selector}-left-pane {`);
+      const mobile = result.slice(result.indexOf("@media (max-width: 600px)", desktop));
+      assert.match(mobile, new RegExp(`\\.${selector}-main \\{[^}]*flex-direction: column`));
+      assert.match(mobile, new RegExp(`\\.${selector}-left-pane \\{[^}]*width: 100%`));
+      assert.match(mobile, new RegExp(`\\.${selector}-buttons button \\{[^}]*min-height: 44px`));
       assert.doesNotMatch(result, /@chat-ui-styles|\.chat-ui-/);
       outputs.push(result.replaceAll(`${prefix}-`, "chat-ui-"));
     }

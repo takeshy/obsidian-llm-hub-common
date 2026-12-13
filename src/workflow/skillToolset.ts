@@ -10,11 +10,9 @@ import {
   createSkillWorkflowTool,
   executeReadSkillTool,
 } from "../skills/skillTools.js";
-import { runSkillWorkflow } from "./skillWorkflow.js";
+import { runSkillWorkflow, type SkillWorkflowRunOptions } from "./skillWorkflow.js";
 
-export interface SkillToolsetOptions {
-  /** Folders the skill workflows may touch; undefined or empty means the whole vault. */
-  vaultToolAllowedFolders: string[] | undefined;
+export interface SkillToolsetOptions extends SkillWorkflowRunOptions {
   /** The host also resolves `[READ_SKILL]` markers (see SkillToolOptions). */
   readSkillMarker: boolean;
   /** Runs a skill script. Hosts that do not execute scripts leave it out, and the tool is not offered. */
@@ -49,8 +47,7 @@ export function createSkillToolset(app: App, skills: LoadedSkill[], options: Ski
       if (!names.has(name)) return { error: `Unknown tool: ${name}` };
       if (name === READ_SKILL_TOOL_NAME) return executeReadSkillTool(app, skills, args.skillName as string);
       if (name === SKILL_WORKFLOW_TOOL_NAME) {
-        return runSkillWorkflow(app, args.workflowId as string, args.variables as string | undefined, workflows,
-          { vaultToolAllowedFolders: options.vaultToolAllowedFolders });
+        return runSkillWorkflow(app, args.workflowId as string, args.variables as string | undefined, workflows, options);
       }
       if (name === SKILL_SCRIPT_TOOL_NAME && options.runScript) return options.runScript(args.scriptId as string, args.args as string | undefined);
       return { error: `Unknown tool: ${name}` };

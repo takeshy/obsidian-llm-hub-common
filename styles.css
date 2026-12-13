@@ -5936,6 +5936,43 @@ button.chat-ui-fork-btn {
   font-size: 13px;
 }
 
+/* Stack the panes after the desktop rules so the file list cannot squeeze out the actions. */
+@media (max-width: 600px) {
+  .chat-ui-workflow-selector-modal-container .modal-content {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .chat-ui-workflow-selector-search-input {
+    font-size: 16px;
+  }
+
+  .chat-ui-workflow-selector-main {
+    flex-direction: column;
+    gap: 12px;
+    min-height: 180px;
+    overflow-wrap: anywhere;
+  }
+
+  .chat-ui-workflow-selector-left-pane {
+    width: 100%;
+    flex: 0 0 40%;
+    max-height: 150px;
+  }
+
+  .chat-ui-workflow-selector-right-pane {
+    min-height: 0;
+  }
+
+  .chat-ui-workflow-selector-buttons button {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 8px;
+    white-space: normal;
+  }
+}
+
 /* Workflow Selector - Visual Preview */
 .chat-ui-workflow-selector-workflow-name {
   font-size: 14px;
