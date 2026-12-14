@@ -11,6 +11,8 @@ export interface WorkflowSpecContext {
   decisionModelNames?: string[];
   mcpServers: McpServerConfig[];
   ragSettingNames: string[];
+  /** Omit OS commands while keeping sandboxed JavaScript available. */
+  disableShell?: boolean;
 }
 
 export function getWorkflowSpecification(context: WorkflowSpecContext): string {
@@ -582,7 +584,7 @@ Example — Base64 encode:
   saveTo: encoded
 \`\`\`
 
-#### shell
+${context.disableShell ? "Shell nodes are unavailable on this device. Do not generate them.\n" : `#### shell
 Execute a shell command on the local system (desktop only). Runs the command with shell: false for security. Useful for running CLI tools, scripts, and system commands.
 - **command** (required): The command to execute (e.g. "bash", "python3", "ragujuary"). Supports {{variables}}.
 - **args** (optional): JSON array of arguments (supports {{variables}})
@@ -612,7 +614,7 @@ Example — run a Python script:
   args: '["./scripts/process.py", "--input", "{{filePath}}"]'
   saveTo: output
 \`\`\`
-
+`}
 #### json
 Parse a JSON string into an object/array.
 - **source** (required): The **variable name** holding the JSON string — NOT an interpolated expression, NOT wrapped in quotes, NOT with \`{{...}}\`. Just the bare name.

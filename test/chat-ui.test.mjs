@@ -75,6 +75,24 @@ test("composer switches send, stop and compacting without a mobile toggle by def
   act(() => tree.unmount());
 });
 
+test("expanded mobile composer preserves the draft and returns to the response with stop available", () => {
+  const changes = [];
+  const props = { ...baseComposer, expand: { label: "expand", closeLabel: "shrink", onToggle: value => changes.push(value) } };
+  const tree = render(h(Composer, props));
+  const toggle = () => act(() => buttons(tree)[0].props.onClick());
+  toggle();
+  assert.equal(tree.root.findByProps({ role: "dialog" }).findByType("textarea").props.value, "draft");
+  assert.deepEqual(buttons(tree).map(button => button.props.title), ["shrink", "send"]);
+  toggle();
+  assert.equal(tree.root.findByType("textarea").props.value, "draft");
+  assert.deepEqual(changes, [true, false]);
+  toggle();
+  act(() => tree.update(h(Composer, { ...props, isLoading: true, expand: undefined })));
+  assert.equal(tree.root.findAllByProps({ role: "dialog" }).length, 0);
+  assert.deepEqual(buttons(tree).map(button => button.props.title), ["stop"]);
+  act(() => tree.unmount());
+});
+
 test("composer places the context toggle before send and keeps full collapse after it", () => {
   const tree = render(h(Composer, {
     ...baseComposer,

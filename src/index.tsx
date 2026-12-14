@@ -183,7 +183,7 @@ export interface ComposerProps extends StyleProps {
   sendLabel: string; stopLabel: string; compactingLabel?: string;
   contextToggle?: { hidden: boolean; onToggle: () => void; label: string };
   collapse?: { collapsed: boolean; onToggle: () => void; label: string };
-  expand?: { label: string; closeLabel: string };
+  expand?: { label: string; closeLabel: string; onToggle?: (expanded: boolean) => void };
   /** Detect a dictated command phrase in pasted text and hand the final text to the host. */
   voiceSubmit?: { enabled: boolean; phrase: string; onSubmit: (text: string) => void };
   /**
@@ -263,7 +263,11 @@ export function Composer({ classPrefix: p, textareaRef, textarea, onSelectionHov
         <Mic size={18} />
       </button>}
       {!expanded && contextToggle && <button className={`${p}-context-toggle-btn`} onClick={contextToggle.onToggle} title={contextToggle.label}>{contextToggle.hidden ? <ChevronsUp size={18} /> : <ChevronsDown size={18} />}</button>}
-      {expand && <button className={`${p}-${expanded ? "shrink" : "expand"}-input-btn`} onClick={() => setExpanded(!expanded)} title={expanded ? expand.closeLabel : expand.label}>{expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
+      {expand && <button className={`${p}-${expanded ? "shrink" : "expand"}-input-btn`} onClick={() => {
+        setExpanded(!expanded);
+        // Keep focus changes inside the tap gesture so mobile keyboards can open.
+        expand.onToggle?.(!expanded);
+      }} title={expanded ? expand.closeLabel : expand.label}>{expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
       {isCompacting ? <button className={`${p}-send-btn`} disabled title={compactingLabel}><Loader2 size={18} className={`${p}-spinner`} /></button>
         : isLoading ? <button className={`${p}-stop-btn`} onClick={onStop} title={stopLabel}><StopCircle size={18} /></button>
         : <button className={`${p}-send-btn`} onClick={onSend} disabled={!canSend} title={sendLabel}><Send size={18} /></button>}
