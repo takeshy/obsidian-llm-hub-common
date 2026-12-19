@@ -1,5 +1,7 @@
 import {
   evaluateFacts,
+  evaluateOntologyTest,
+  extractOntologyFacts,
   extractOntologyJSON,
   ontologyDocument,
   schemaFromJSONLD,
@@ -8,6 +10,7 @@ import {
   validateOntology,
   type EvaluationResult,
   type OntologySummary,
+  type OntologyTestJSON,
   type Schema,
 } from "onto-ts";
 import type { ToolDefinition } from "../core/provider.js";
@@ -62,7 +65,8 @@ export const VALIDATE_ONTOLOGY_TOOL: ToolDefinition = {
   parameters: {
     type: "object",
     properties: {
-      facts: { type: "string", description: "Optional test. " + FACTS_FORMAT },
+      facts: { type: "string", description: "Optional test saved with this document. " + FACTS_FORMAT +
+        ' Include expected results as a separate top-level map, e.g. "expected":{"i1":{"ConceptName":"unknown"}}. Values: entailed, refuted, unknown.' },
       ontology: { type: "string", description: "Use a compact onto-schema/1 JSON string for a new draft. Existing definitions can be JSON-LD or Markdown with a jsonld block." },
       bundleId: { type: "string", description: "Bundle the ontology is for; used to suggest where to save it" },
     },
@@ -171,16 +175,17 @@ export async function executeOntologyTool(
     if (!result.ok) return { valid: false, issues: result.issues };
     const bundleId = typeof args.bundleId === "string" ? args.bundleId : null;
     const suggestedPath = bundleId !== null && ctx.activeBundleIds.includes(bundleId) ? ctx.ontologyPath?.(bundleId) ?? null : null;
-    const facts = parseFacts(args.facts);
+    const input = args.facts ?? extractOntologyFacts(args.ontology);
+    const facts = parseFacts(input);
     const test: EvaluationResult | undefined = facts && typeof facts === "object" && "__error" in facts
       ? { status: "invalid_facts", issues: [{ path: "$", message: String(facts.__error) }] }
-      : args.facts != null ? evaluateFacts(result.schema, facts, { evidence: false, lang }) : undefined;
+      : input != null ? evaluateOntologyTest(result.schema, facts, { evidence: false, lang }) : undefined;
     return {
       valid: true,
       ...(test ? { test: withFactGuidance(result.schema, test) } : {}),
       warnings: result.lint,
       summary: summarizeOntology(result.schema, lang),
-      document: ontologyDocument(result.schema),
+      document: ontologyDocument(result.schema, test && test.status !== "invalid_facts" ? { facts: facts as OntologyTestJSON } : {}),
       ...(suggestedPath ? { suggestedPath } : {}),
     };
   }

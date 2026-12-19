@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
+import { extractOntologyFacts, ontologyDocument, schemaFromJSON, validateOntology } from "onto-ts";
 import { type App, type TFile } from "obsidian";
 import { discoverOntologies, KnowledgeSelector } from "./KnowledgeSelector.js";
 import { OntologyCards, OntologyContext, showOntology, type OntologyChat } from "./OntologyPanel.js";
@@ -32,7 +33,7 @@ function mockChat(): OntologyChat {
     getFileByPath: (path: string) => files.find(f => f.path === path),
     getAbstractFileByPath: (path: string) => files.find(f => f.path === path),
     cachedRead: vi.fn(async () => schema),
-    create: vi.fn(async (path: string) => makeFile(path)),
+    create: vi.fn(async (path: string, _content: string) => makeFile(path)),
   };
   const metadataCache = { getFileCache: (file: TFile) => file === note ? { frontmatter: { type: "Ontology", title: "資産" } } : null };
   return { app: { vault, metadataCache } as unknown as App, files: [], select: vi.fn(), remove: vi.fn(), draft: vi.fn() };
@@ -90,6 +91,66 @@ describe("ontology UI", () => {
     act(() => showOntology({ ...mockChat(), files: [note] }, schema, note, true));
     expect(document.body.textContent).toContain("このチャットで使用中");
     expect(document.body.textContent).not.toContain("このオントロジーをチャットで使用");
+  });
+
+  const tests = {
+    individuals: { below: { values: { total: 4999 } }, exact: { values: { total: 5000 } }, missing: {} },
+    expected: { below: { Free: "refuted" }, exact: { Free: "entailed" }, missing: { Free: "unknown" } },
+  } as const;
+  const shipping = ontologyDocument(schemaFromJSON({
+    format: "onto-schema/1", prefix: "https://example.org/#",
+    properties: { total: { label: "商品合計", type: "integer", functional: true } },
+    concepts: { Free: { label: "送料無料", equivalentTo: [{ op: "dataSome", property: "total", range: { gte: 5000 } }] } },
+  }), { facts: tests });
+  const press = (name: string) => Array.from(document.querySelectorAll("button")).find(b => b.textContent === name)!.click();
+  const type = (el: HTMLTextAreaElement, value: string) => act(() => {
+    el.value = value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  it("renders the parsed rule, runs saved defaults, detects a mismatch and resets without editing the file", () => {
+    const chat = mockChat();
+    act(() => showOntology(chat, shipping, note, true));
+    const graph = document.querySelector(".ontology-graph")!;
+    expect(graph.closest("details")?.open).toBe(true);
+    expect(graph.querySelector("li")?.textContent).toContain("商品合計≥ 5000");
+    const facts = document.querySelector("textarea")!;
+    expect(JSON.parse(facts.value)).toEqual(tests);
+    act(() => press("ローカルで判定"));
+    expect(document.body.textContent).toContain("3 件中 3 件が一致");
+    expect(document.querySelectorAll(".ontology-comparison tbody tr")).toHaveLength(3);
+    type(facts, facts.value.replace("5000", "4999"));
+    expect(document.querySelector(".ontology-comparison")).toBeNull();
+    act(() => press("ローカルで判定"));
+    expect(document.body.textContent).toContain("3 件中 2 件が一致");
+    expect(document.querySelector("td.ontology-refuted")?.textContent).toContain("✗ 非該当");
+    act(() => press("初期値に戻す"));
+    expect(JSON.parse(facts.value)).toEqual(tests);
+    expect(chat.app.vault.create).not.toHaveBeenCalled();
+  });
+
+  it("keeps the diagram and tests in sync with the draft that is actually saved", async () => {
+    const chat = mockChat();
+    act(() => showOntology(chat, shipping));
+    const [raw, facts] = document.querySelectorAll("textarea");
+    type(raw, raw.value.replace("5000", "6000"));
+    expect(document.querySelector(".ontology-graph")?.textContent).toContain("≥ 6000");
+    type(facts, facts.value.replace("5000", "6000"));
+    await act(async () => press("保存してチャットで使用"));
+    const saved = vi.mocked(chat.app.vault.create).mock.calls[0][1];
+    expect(validateOntology(saved).ok).toBe(true);
+    expect(saved).toContain('"xsd:minInclusive": 6000');
+    expect(JSON.parse(extractOntologyFacts(saved)!)).toEqual(JSON.parse(facts.value));
+    expect(saved.match(/```json\n/g)).toHaveLength(1);
+    expect(saved).not.toMatch(/^#/m);
+  });
+
+  it("shows malformed test JSON for correction and never confuses facts with the graph", () => {
+    act(() => showOntology(mockChat(), shipping.replace('"individuals": {', '"individuals": }'), note, true));
+    expect(document.querySelector("textarea")!.value).toContain('"individuals": }');
+    act(() => press("ローカルで判定"));
+    expect(document.body.textContent).toContain("事実の入力エラー");
+    expect(document.querySelector(".ontology-graph")?.textContent).toContain("送料無料");
   });
 
   it("renders explanations and missing facts from a local model's serialized result", () => {

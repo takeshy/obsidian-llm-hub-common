@@ -1114,7 +1114,9 @@ const ONTOLOGY_FORMAT = `## Draft for validate_ontology
 
 Generate compact onto-schema/1 only as the tool argument. Use an absolute IRI prefix ending in # or /.
 The tool converts the draft into an OWL graph in a jsonld block. Save its returned document exactly.
-Keep test facts separate. Do not save a compact draft or a second copy of the rules in the note.
+Use synthetic boundary cases in the facts argument of the final validation. Include a top-level "expected" map beside "individuals", e.g. {"individuals":{"i1":{"values":{}}},"expected":{"i1":{"SmallAsset":"unknown"}}}.
+Choose entailed, refuted or unknown from the source before running the test. Check that each actual result matches the expected one. Investigate mismatches rather than copying actual results into expectations.
+The returned document stores the test in a separate json block. Keep explanations in chat. Do not add prose, tables, diagrams, the compact draft, or another copy of the rules to the note.
 
 \`\`\`json
 {

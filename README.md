@@ -121,9 +121,24 @@ in the plugin's usual `styles.css` release artifact.
 
 ## OKF ontologies
 
-An OKF bundle can carry an ontology: `ontology.md` (frontmatter `type: Ontology`) holding an
-[onto-ts](https://github.com/takeshy/onto-ts) `onto-schema/1` JSON block. The `./skills` entry
-exposes three tools for it:
+Standalone notes and an OKF bundle's `ontology.md` use `type: Ontology` frontmatter.
+The dialog draws the rules from the same `jsonld` block that
+[onto-ts](https://github.com/takeshy/onto-ts) evaluates. The first `json` block
+with a top-level `individuals` object supplies the editable test defaults.
+
+```json
+{
+  "individuals": { "exact": { "values": { "total": 5000 } }, "missing": {} },
+  "expected": { "exact": { "FreeShipping": "entailed" }, "missing": { "FreeShipping": "unknown" } }
+}
+```
+
+Each optional expectation names an individual and a concept. The runner compares
+the requested pairs with the actual classifications after inference. Select the
+ontology in Knowledge, click its name and run the test locally. Editing the test
+in this dialog leaves an existing note unchanged.
+
+The `./skills` entry exposes three tools.
 
 - `describe_ontology` lists the concepts and properties, so the model can write facts.
 - `classify_with_ontology` judges facts and returns, per individual and concept, entailed /

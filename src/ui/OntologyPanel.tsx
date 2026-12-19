@@ -2,9 +2,10 @@ import { Modal, Notice, normalizePath, type App, type TFile } from "obsidian";
 import { render, createContext } from "preact";
 import { useContext, useMemo, useState } from "preact/hooks";
 import {
-  evaluateFacts, ontologyDocument, schemaFromJSON, schemaToJSON, schemaToJSONLD, validateOntology,
-  type EvaluationResult, type FillerJSON, type SchemaJSON, type SchemaJSONIssue,
+  evaluateOntologyTest, extractOntologyFacts, extractOntologyJSON, ontologyDocument, schemaFromJSON, schemaToJSON, schemaToJSONLD, validateOntology,
+  type OntologyCheck, type SchemaJSONIssue,
 } from "onto-ts";
+import { OntologyGraph } from "./OntologyGraph.js";
 import { t, getLocale } from "../i18n/index.js";
 import type { ToolCall, ToolResult } from "../core/message.js";
 
@@ -23,12 +24,14 @@ function Issues({ items }: { items: readonly SchemaJSONIssue[] }) {
     <div className="ontology-issue" key={i}><code>{path}</code> {message}</div>)}</>;
 }
 
+type EvaluationResult = ReturnType<typeof evaluateOntologyTest>;
+
 export function OntologyResult({ result }: { result: EvaluationResult }) {
   if (result.status === "invalid_facts") return <><strong>{t("ontology.invalid_facts")}</strong><Issues items={result.issues} /></>;
   if (result.status === "inconsistent") return <><strong>{t("ontology.inconsistent")}</strong>
     {result.conflicts.map((conflict, i) => <p key={i}>{conflict.explanation || conflict.message}</p>)}</>;
   if (!result.individuals.length) return <p>{t("ontology.empty")}</p>;
-  return <>{result.individuals.map(item => <section key={item.individual}>
+  const reports = result.individuals.map(item => <section key={item.individual}>
     <strong>{item.individual}</strong>
     {Object.entries(item.values).map(([name, values]) =>
       <div key={name} className="ontology-value">{name} · {values.join(", ")}</div>)}
@@ -39,52 +42,31 @@ export function OntologyResult({ result }: { result: EvaluationResult }) {
         <ul>{c.missing.map((m, i) => <li key={i}>{m.message}</li>)}</ul></>}
       {c.citations.map(source => <div key={source.id}>{t("ontology.source")} · {source.title || source.id} {source.resource}</div>)}
     </details>)}
-  </section>)}</>;
+  </section>);
+  if (!Array.isArray(result.checks) || !result.checks.length) return <>{reports}</>;
+  return <><Comparisons checks={result.checks} />
+    <details><summary>{t("ontology.details")}</summary>{reports}</details></>;
 }
 
-function condition(rule: FillerJSON): string {
-  if (typeof rule === "string") return rule;
-  if ("of" in rule) return rule.op + " (" + (typeof rule.of === "object" && Array.isArray(rule.of)
-    ? rule.of.map(condition).join(", ") : condition(rule.of as FillerJSON)) + ")";
-  const operators: Record<string, string> = { lt: "<", lte: "≤", gt: ">", gte: "≥" };
-  const value = "range" in rule ? Object.entries(rule.range).map(([op, bound]) => (operators[op] ?? op) + " " + String(bound)).join(" ∧ ")
-    : "value" in rule ? JSON.stringify(rule.value)
-    : "notA" in rule ? "¬" + rule.notA : "isA" in rule && rule.isA ? condition(rule.isA) : "";
-  return [rule.property, rule.op, "count" in rule ? rule.count : null, value].filter(v => v != null).join(" ");
-}
-
-/** A compact, expandable graph keeps labels readable in narrow mobile panes. */
-export function OntologyGraph({ model }: { model: SchemaJSON }) {
-  const [focus, setFocus] = useState("");
-  const names = Object.keys(model.concepts);
-  const active = names.includes(focus) ? focus : "";
-  const compact = names.length <= 5;
-  return <div className="ontology-graph">
-    {!compact && <select value={active} aria-label={t("ontology.graph")} onChange={e => setFocus(e.currentTarget.value)}>
-      <option value="">{t("ontology.all")}</option>
-      {names.map(name => <option key={name} value={name}>{model.concepts[name].label ?? name}</option>)}
-    </select>}
-    {Object.entries(model.concepts).map(([name, concept]) => {
-      if (active && active !== name) return null;
-      const edges: [string, string][] = [];
-      for (const parent of concept.subClassOf ?? []) edges.push(["⊆", typeof parent === "object" && "parent" in parent ? parent.parent : condition(parent)]);
-      if (concept.equivalentTo?.length) edges.push(["≡", concept.equivalentTo.map(condition).join(" ∧ ")]);
-      for (const other of concept.disjointWith ?? []) edges.push(["⊥", typeof other === "string" ? other : other.concept]);
-      for (const prop of concept.properties ?? []) {
-        const spec = model.properties?.[prop];
-        edges.push([prop, spec?.range ?? spec?.type ?? "object"]);
-      }
-      return <details key={name} open={compact || active === name}>
-        <summary>{concept.label ? concept.label + " · " : ""}{name}</summary>
-        {concept.definition && <p>{concept.definition}</p>}
-        {edges.map(([verb, target], i) => <div className="ontology-edge" key={i}>
-          <code>{verb}</code> →
-          {!compact && names.includes(target)
-            ? <button onClick={() => setFocus(target)}>{model.concepts[target].label ?? target}</button>
-            : <span>{target}</span>}
-        </div>)}
-      </details>;
-    })}
+function Comparisons({ checks }: { checks: readonly OntologyCheck[] }) {
+  const passed = checks.filter(c => c.actual === c.expected).length;
+  return <div className="ontology-comparison">
+    <strong className={passed === checks.length ? "ontology-entailed" : "ontology-refuted"}>
+      {t("ontology.matched", { passed, total: checks.length })}
+    </strong>
+    <table>
+      <thead><tr><th>{t("ontology.target")}</th><th>{t("ontology.expected")}</th><th>{t("ontology.actual")}</th></tr></thead>
+      <tbody>{checks.map((c, i) => {
+        const match = c.expected === c.actual;
+        return <tr key={i}>
+          <th scope="row">{c.individual}<small>{c.label}</small></th>
+          <td>{t("ontology." + c.expected)}</td>
+          <td className={match ? "ontology-entailed" : "ontology-refuted"}>
+            <span aria-label={t(match ? "ontology.pass" : "ontology.fail")}>{match ? "✓" : "✗"}</span> {t("ontology." + c.actual)}
+          </td>
+        </tr>;
+      })}</tbody>
+    </table>
   </div>;
 }
 
@@ -94,6 +76,8 @@ const example = schemaToJSONLD(schemaFromJSON({
   concepts: { LowPrice: { equivalentTo: [{ op: "dataSome", property: "price", range: { lt: 100 } }] } },
 }));
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
+const starter = pretty({ individuals: { item: { values: {} } } });
+const exampleTest = pretty({ individuals: { item: { values: { price: 90 } } }, expected: { item: { LowPrice: "entailed" } } });
 
 interface PanelProps {
   chat: OntologyChat;
@@ -104,20 +88,31 @@ interface PanelProps {
 }
 
 function Panel({ chat, file, content, test, close }: PanelProps) {
-  const [raw, setRaw] = useState(content ?? pretty(example));
+  const [raw, setRaw] = useState(() => content == null ? pretty(example) : extractOntologyJSON(content) ?? content);
   const [path, setPath] = useState(t("ontology.new") + ".md");
-  const [facts, setFacts] = useState(pretty({ individuals: { item: { values: content ? {} : { price: 90 } } } }));
+  const [initial, setInitial] = useState(() => content == null ? exampleTest : extractOntologyFacts(content) ?? starter);
+  const [facts, setFacts] = useState(initial);
   const [result, setResult] = useState<EvaluationResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const checked = useMemo(() => validateOntology(raw), [raw]);
   const graph = useMemo(() => checked.ok ? schemaToJSON(checked.schema) : null, [checked]);
+  const editFacts = (text: string) => {
+    setFacts(text); setResult(null); setError("");
+  };
+  const editRule = (text: string) => {
+    const definition = extractOntologyJSON(text);
+    setRaw(definition ?? text);
+    setResult(null); setError("");
+    if (definition || (initial === exampleTest && facts === exampleTest)) {
+      const next = extractOntologyFacts(text) ?? starter;
+      setInitial(next); editFacts(next);
+    }
+  };
   const run = () => {
     if (!checked.ok) return;
-    setError(""); setResult(null);
-    try {
-      setResult(evaluateFacts(checked.schema, JSON.parse(facts), { evidence: false, lang: getLocale() }));
-    } catch (e) { setError(String(e)); }
+    setError("");
+    setResult(evaluateOntologyTest(checked.schema, facts, { evidence: false, lang: getLocale() }));
   };
   const save = async () => {
     if (!checked.ok || busy) return;
@@ -129,9 +124,18 @@ function Panel({ chat, file, content, test, close }: PanelProps) {
     }
     setBusy(true);
     try {
-      const doc = /^\s*[\[{]/.test(raw) ? ontologyDocument(checked.schema, {
+      const hasTest = facts.trim() && facts !== starter;
+      if (hasTest) {
+        const testResult = evaluateOntologyTest(checked.schema, facts, { evidence: false, lang: getLocale() });
+        if (testResult.status === "invalid_facts") {
+          setResult(testResult); setError(t("ontology.invalid_facts")); setBusy(false);
+          return;
+        }
+      }
+      const doc = ontologyDocument(checked.schema, {
         title: checked.schema.title || target.split("/").pop()!.slice(0, -3),
-      }) : raw;
+        ...(hasTest ? { facts: JSON.parse(facts) } : {}),
+      });
       const created = await vault.create(target, doc);
       chat.select(created);
       close();
@@ -142,31 +146,37 @@ function Panel({ chat, file, content, test, close }: PanelProps) {
       : <>
         {!content && <button onClick={() => { chat.draft(); close(); }}>{t("ontology.ai")}</button>}
         <label>{t("ontology.schema")}
-          <textarea rows={9} spellcheck={false} value={raw} onInput={e => { setRaw(e.currentTarget.value); setResult(null); setError(""); }} />
+          <textarea rows={9} spellcheck={false} value={raw} onInput={e => editRule(e.currentTarget.value)} />
         </label>
       </>}
     {!checked.ok ? <div role="alert"><b>{t("ontology.invalid")}</b><Issues items={checked.issues} /></div>
       : <>
-        <strong className="ontology-entailed">✓ {t("ontology.valid")}{checked.summary.title && " · " + checked.summary.title}</strong>
+        <div className="ontology-toolbar">
+          <strong className="ontology-entailed">✓ {t("ontology.valid")}{checked.summary.title && " · " + checked.summary.title}</strong>
+          {file && chat.files.includes(file) && <span>✓ {t("ontology.inUse")}</span>}
+        </div>
         <Issues items={checked.lint} />
-        {graph && <details open={!test}><summary>{t("ontology.graph")} ({checked.summary.concepts.length})</summary>
+        {graph && <details open><summary>{t("ontology.graph")} ({checked.summary.concepts.length})</summary>
           <OntologyGraph model={graph} />
         </details>}
         <details open={test || !file}>
           <summary>{t("ontology.test")}</summary>
-          <p>{t("ontology.local")}</p>
-          <div>{checked.summary.properties.map(prop => <code key={prop.name}>{prop.name} ({prop.type}) </code>)}</div>
-          <label>{t("ontology.facts")}
-            <textarea rows={7} spellcheck={false} value={facts} onInput={e => { setFacts(e.currentTarget.value); setResult(null); setError(""); }} />
-          </label>
-          <button onClick={run}>{t("ontology.run")}</button>
+          <div className="ontology-toolbar">
+            <button className="mod-cta" onClick={run}>{t("ontology.run")}</button>
+            {facts !== initial && <button onClick={() => editFacts(initial)}>{t("ontology.reset")}</button>}
+            <small>{t(file && initial !== starter ? "ontology.loaded" : "ontology.local")}</small>
+          </div>
           {result && <div className="ontology-card" aria-live="polite"><OntologyResult result={result} /></div>}
+          <div className="ontology-fields">{checked.summary.properties.map(prop => <code key={prop.name}>{prop.name} ({prop.type}) </code>)}</div>
+          <label>{t("ontology.facts")}
+            <textarea rows={7} spellcheck={false} value={facts} onInput={e => editFacts(e.currentTarget.value)} />
+          </label>
+          {!file && <small>{t("ontology.saveTest")}</small>}
         </details>
         {!file && <label>{t("ontology.path")}<input type="text" value={path} onInput={e => setPath(e.currentTarget.value)} /></label>}
         {!file && <button className="mod-cta" disabled={busy} onClick={() => void save()}>{t("ontology.save")}</button>}
-        {file && (chat.files.includes(file)
-          ? <p>✓ {t("ontology.inUse")}</p>
-          : <button className="mod-cta" onClick={() => { chat.select(file); close(); }}>{t("ontology.use")}</button>)}
+        {file && !chat.files.includes(file) &&
+          <button className="mod-cta" onClick={() => { chat.select(file); close(); }}>{t("ontology.use")}</button>}
       </>}
     {error && <div role="alert" className="ontology-issue">{error}</div>}
   </div>;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { extractOntologyJSON, ontologyDocument, schemaFromJSON, validateOntology } from "onto-ts";
+import { extractOntologyFacts, extractOntologyJSON, ontologyDocument, schemaFromJSON, validateOntology } from "onto-ts";
 import type { App, TFile } from "obsidian";
 
 vi.mock("obsidian", () => ({
@@ -109,6 +109,16 @@ describe("ontology tools", () => {
     }, ctx) as any;
     expect(bad.valid).toBe(false);
     expect(bad.issues[0].path).toBe("$.concepts.A.equivalentTo[0].op");
+  });
+
+  it("saves and rechecks expected results separately from the rules, including mismatches", async () => {
+    const test = { ...facts, expected: { pc: { ChushoTokureiOption: "refuted" } } };
+    const saved = await executeOntologyTool(VALIDATE_ONTOLOGY_TOOL_NAME, { ontology: ontologyJson, facts: JSON.stringify(test) }, ctx) as any;
+    expect(saved.test.checks[0]).toMatchObject({ expected: "refuted", actual: "entailed" });
+    expect(JSON.parse(extractOntologyFacts(saved.document)!)).toEqual(test);
+    const loaded = await executeOntologyTool(VALIDATE_ONTOLOGY_TOOL_NAME, { ontology: saved.document }, ctx) as any;
+    expect(loaded.test.checks).toEqual(saved.test.checks);
+    expect(extractOntologyJSON(saved.document)).not.toContain("expected");
   });
 
   it("finds bundles with ontologies and mentions the tools only when asked", async () => {
