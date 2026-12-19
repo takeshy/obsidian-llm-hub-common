@@ -11,7 +11,7 @@ describe("Score and Choice Decisions API", () => {
       expect(await requestDecision("Evaluate", "Evidence", { provider, apiKey: "key", fetchImpl: request }, definition)).toBe(expected);
       const body = JSON.parse(String(request.mock.calls[0][1]?.body));
       expect(body.questions.decision).toMatchObject({ type: definition.type, criteria: definition.criteria });
-      expect(body.model).toBe(provider === "gemini" ? "gemini-decision-1" : provider === "jev" ? "jev-latest" : "~typesafe/jev-latest");
+      expect(body.model).toBe(provider === "gemini" ? "gemini-decision-2" : provider === "jev" ? "jev-latest" : "~typesafe/jev-latest");
     }
   });
   it.each([

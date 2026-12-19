@@ -75,7 +75,7 @@ describe("decision node branching", () => {
     const spec = getWorkflowNodeSpec(["decision"], { modelNames: ["chat-model"], decisionModelNames: ["jev"], mcpServers: [], ragSettingNames: [] });
     expect(spec).toContain("#### decision");
     expect(spec).toContain("Available: jev");
-    expect(spec).toContain("gemini-decision-1");
+    expect(spec).toContain("gemini-decision-2");
     expect(spec).toContain("**trueNext**");
   });
 });

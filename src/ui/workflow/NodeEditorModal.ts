@@ -2,6 +2,7 @@ import { App, Modal, Setting, TFile, type ToggleComponent } from "obsidian";
 import { SidebarNode } from "../../workflow/types.js";
 import { t } from "../../i18n/index.js";
 import { cls } from "../../core/classPrefix.js";
+import { upgradeGeminiDecisionModel } from "../../core/decision.js";
 import { getWorkflowNodeTypeLabel } from "../../workflow/nodeLabels.js";
 import { workflowHost } from "../../workflow/host.js";
 
@@ -75,6 +76,9 @@ export class NodeEditorModal extends Modal {
     this.node = node;
     this.onSave = onSave;
     this.editedProperties = { ...node.properties };
+    if (node.type === "decision" && typeof this.editedProperties.model === "string") {
+      this.editedProperties.model = upgradeGeminiDecisionModel(this.editedProperties.model);
+    }
     this.editedNext = node.next;
     this.editedTrueNext = node.trueNext;
     this.editedFalseNext = node.falseNext;

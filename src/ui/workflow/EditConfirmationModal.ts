@@ -340,8 +340,8 @@ export class EditConfirmationModal extends Modal {
         position: "fixed",
         margin: "0",
         transform: "none",
-        left: `${rect.left}px`,
-        top: `${rect.top}px`,
+        "--edit-confirm-left": `${rect.left}px`,
+        "--edit-confirm-top": `${rect.top}px`,
       });
 
       document.addEventListener("mousemove", onMouseMove);
@@ -356,8 +356,8 @@ export class EditConfirmationModal extends Modal {
       const deltaY = e.clientY - this.dragStartY;
 
       modalEl.setCssProps({
-        left: `${this.modalStartX + deltaX}px`,
-        top: `${this.modalStartY + deltaY}px`,
+        "--edit-confirm-left": `${this.modalStartX + deltaX}px`,
+        "--edit-confirm-top": `${this.modalStartY + deltaY}px`,
       });
     };
 
@@ -389,10 +389,10 @@ export class EditConfirmationModal extends Modal {
         position: "fixed",
         margin: "0",
         transform: "none",
-        left: `${rect.left}px`,
-        top: `${rect.top}px`,
-        width: `${rect.width}px`,
-        height: `${rect.height}px`,
+        "--edit-confirm-left": `${rect.left}px`,
+        "--edit-confirm-top": `${rect.top}px`,
+        "--edit-confirm-width": `${rect.width}px`,
+        "--edit-confirm-height": `${rect.height}px`,
       });
 
       document.addEventListener("mousemove", onMouseMove);
@@ -429,10 +429,10 @@ export class EditConfirmationModal extends Modal {
       }
 
       modalEl.setCssProps({
-        width: `${newWidth}px`,
-        height: `${newHeight}px`,
-        left: `${newLeft}px`,
-        top: `${newTop}px`,
+        "--edit-confirm-width": `${newWidth}px`,
+        "--edit-confirm-height": `${newHeight}px`,
+        "--edit-confirm-left": `${newLeft}px`,
+        "--edit-confirm-top": `${newTop}px`,
       });
     };
 

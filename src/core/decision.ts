@@ -1,6 +1,11 @@
 // Contract: https://docs.typesafe.ai/api/system-one.md (named questions and typed answers).
 const GEMINI_DECISIONS_URL = "https://generativelanguage.googleapis.com/v1beta/decisions";
-const GEMINI_DECISION_MODEL = "gemini-decision-1";
+export const GEMINI_DECISION_MODEL = "gemini-decision-2";
+
+/** Saved decision nodes may still name Decision 1, bare or as an `api:<account>:` choice. */
+export function upgradeGeminiDecisionModel(model: string): string {
+  return model.replace(/^(api:[^:]+:)?gemini-decision-1$/, `$1${GEMINI_DECISION_MODEL}`);
+}
 const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
 const JEV_MODEL = "~typesafe/jev-latest";
 const TYPESAFE_DECISIONS_URL = "https://api.typesafe.ai/v1/systemone";

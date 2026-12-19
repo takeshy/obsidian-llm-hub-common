@@ -126,7 +126,7 @@ describe("decision editor", () => {
   it("offers decision models separately from chat models, retains branch links and saves overrides", async () => {
     state.settings = [];
     configureWorkflowHost({ getModelOptions: () => [{ value: "chat", label: "Chat" }],
-      getDecisionModelOptions: () => [{ value: "gemini-decision-1", label: "Gemini" }],
+      getDecisionModelOptions: () => [{ value: "gemini-decision-2", label: "Gemini" }],
     } as unknown as WorkflowHost);
     const onSave = vi.fn();
     const modal = new NodeEditorModal(new App(), { id: "judge", type: "decision", properties: { prompt: "Urgent?", input: "{{text}}" }, trueNext: "yes", falseNext: "no" }, onSave);
@@ -134,11 +134,26 @@ describe("decision editor", () => {
     for (const method of ["addTextField", "addTextArea", "addLinkField"]) internal[method] = vi.fn();
     internal.renderPropertyFields({});
     const field = state.settings.find(setting => setting.name === t("nodeEditor.model"));
-    expect(field.control.options).toEqual(["", "gemini-decision-1"]);
-    field.control.change("gemini-decision-1");
+    expect(field.control.options).toEqual(["", "gemini-decision-2"]);
+    field.control.change("gemini-decision-2");
     expect(internal.addLinkField.mock.calls.map((args: any[]) => args[1])).toEqual(["trueNext", "falseNext"]);
     await internal.save();
-    expect(onSave.mock.calls[0][0]).toMatchObject({ properties: { model: "gemini-decision-1", input: "{{text}}" }, trueNext: "yes", falseNext: "no" });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ properties: { model: "gemini-decision-2", input: "{{text}}" }, trueNext: "yes", falseNext: "no" });
+  });
+});
+
+describe("Gemini Decision 1 upgrades", () => {
+  it.each([
+    ["gemini-decision-1", "gemini-decision-2"],
+    ["api:work:gemini-decision-1", "api:work:gemini-decision-2"],
+    ["api:work:other-model", "api:work:other-model"],
+  ])("opens a decision node saved with %s as %s", async (saved, expected) => {
+    state.settings = [];
+    configureWorkflowHost({ getModelOptions: () => [], getDecisionModelOptions: () => [] } as unknown as WorkflowHost);
+    const onSave = vi.fn();
+    const modal = new NodeEditorModal(new App(), { id: "judge", type: "decision", properties: { prompt: "Urgent?", model: saved } }, onSave);
+    await (modal as any).save();
+    expect(onSave.mock.calls[0][0].properties.model).toBe(expected);
   });
 });
 

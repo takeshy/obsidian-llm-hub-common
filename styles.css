@@ -54,7 +54,9 @@
 
 .workspace-split.mod-left-split.chat-ui-wide-sidebar,
 .workspace-split.mod-right-split.chat-ui-wide-sidebar {
-  width: min(50vw, 800px) !important;
+  /* Constrain the split without overwriting Obsidian's inline width. */
+  min-width: min(50vw, 800px);
+  max-width: min(50vw, 800px);
 }
 
 .is-mobile .chat-ui-sidebar-width-btn {
@@ -1159,6 +1161,7 @@ button.chat-ui-fork-btn {
 }
 
 .chat-ui-input {
+  height: var(--chat-ui-input-height, auto);
   flex: 1;
   resize: none;
   border: 1px solid var(--background-modifier-border);
@@ -1252,8 +1255,20 @@ button.chat-ui-fork-btn {
 .chat-ui-expand-input-btn,
 .chat-ui-shrink-input-btn { color: var(--text-muted); }
 
-.chat-ui-composer,
-.chat-ui-composer-panel { display: contents; }
+.chat-ui-composer {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-ui-composer-panel {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.chat-ui-composer-panel > .chat-ui-input {
+  min-width: 0;
+}
 
 .chat-ui-input-modal {
   position: fixed;
@@ -1278,12 +1293,12 @@ button.chat-ui-fork-btn {
   box-shadow: var(--shadow-l);
 }
 
-.chat-ui-input.chat-ui-input-expanded {
+.chat-ui-input-modal-panel > .chat-ui-input.chat-ui-input-expanded {
   display: block;
   width: 100%;
-  height: 100% !important;
-  min-height: 100% !important;
-  max-height: none !important;
+  height: 100%;
+  min-height: 100%;
+  max-height: none;
   box-sizing: border-box;
   padding-bottom: 56px;
   caret-color: var(--text-normal);
@@ -3753,8 +3768,10 @@ button.chat-ui-fork-btn {
    =============================================== */
 
 .chat-ui-edit-confirm-modal {
-  width: min(1100px, calc(100vw - 32px));
-  height: min(700px, calc(100vh - 32px));
+  top: var(--edit-confirm-top, auto);
+  left: var(--edit-confirm-left, auto);
+  width: var(--edit-confirm-width, min(1100px, calc(100vw - 32px)));
+  height: var(--edit-confirm-height, min(700px, calc(100vh - 32px)));
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
 }
@@ -3828,18 +3845,18 @@ button.chat-ui-fork-btn {
   height: 16px;
 }
 
-.chat-ui-edit-confirm-modal.is-fullscreen {
-  position: fixed !important;
-  top: 8px !important;
-  left: 8px !important;
-  width: calc(100vw - 16px) !important;
-  height: calc(100vh - 16px) !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
-  max-width: none !important;
-  max-height: none !important;
-  margin: 0 !important;
-  transform: none !important;
+.modal.chat-ui-edit-confirm-modal.is-fullscreen {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  width: calc(100vw - 16px);
+  height: calc(100vh - 16px);
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  transform: none;
 }
 
 .chat-ui-edit-confirm-modal.is-fullscreen .chat-ui-resize-handle {

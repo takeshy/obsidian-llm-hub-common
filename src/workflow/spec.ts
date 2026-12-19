@@ -1,6 +1,7 @@
 // The workflow format the AI writes against. It describes the shared workflow executor,
 // so it lives beside it: a node documented here is a node every plugin can run.
 
+import { GEMINI_DECISION_MODEL } from "../core/decision.js";
 import type { ToolDefinition } from "../core/provider.js";
 import type { McpServerConfig } from "../core/mcpTypes.js";
 
@@ -177,7 +178,7 @@ Conditional branching.
 - **falseNext** (optional): Node ID for false branch (defaults to next node)
 
 #### decision
-Evaluate shared input through Jev or Gemini Decisions API. Gemini always uses gemini-decision-1, independently of chat models.
+Evaluate shared input through Jev or Gemini Decisions API. Gemini always uses ${GEMINI_DECISION_MODEL}, independently of chat models.
 - **decisionType** (optional): boolean (default), noul, score, choice, or batch.
 - **prompt** (required for single questions): Instructions or a question. Supports {{variables}}.
 - **input** (optional): Shared evidence to evaluate; supports {{variables}}.
