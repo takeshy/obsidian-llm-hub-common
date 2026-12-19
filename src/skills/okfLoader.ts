@@ -1,4 +1,4 @@
-import { parseYaml, type App } from "obsidian";
+import { parseYaml, type App, type TFile } from "obsidian";
 import { getNodeFs, isAbsolutePath, normalizePathSeparators } from "./pathAccess.js";
 
 /** One document of the help bundle a plugin generates and ships with itself. */
@@ -42,6 +42,7 @@ export interface OkfBundle {
   name: string;
   /** True for the generated help bundle shipped with the plugin. */
   builtin?: boolean;
+  hasOntology?: boolean;
 }
 
 const MAX_BODY_CHARS = 20_000;
@@ -162,6 +163,7 @@ function dirOf(path: string): string {
  */
 export async function discoverOkfBundles(app: App, root: string): Promise<OkfBundle[]> {
   const refs = await listMarkdown(app, root);
+  const paths = new Set(refs.map(ref => ref.path.toLowerCase()));
   const indexRefs = refs.filter(ref => isIndexFile(ref.path));
   const bundleDirs = indexRefs.map(ref => dirOf(ref.path));
   const topLevelIndexRefs = indexRefs.filter(ref => {
@@ -179,7 +181,7 @@ export async function discoverOkfBundles(app: App, root: string): Promise<OkfBun
     } catch {
       // Keep the folder-name fallback if index.md cannot be read/parsed.
     }
-    bundles.push({ id, name });
+    bundles.push({ id, name, ...(paths.has(ontologyRefPath(id).toLowerCase()) ? { hasOntology: true } : {}) });
   }
   return bundles.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -350,11 +352,25 @@ export function createOkfOntologyToolContext(
   root: string | null,
   activeBundleIds: readonly string[],
   lang: string | null = null,
+  selectedFiles: readonly TFile[] = [],
 ): import("./ontologyTools.js").OntologyToolContext {
   return {
     activeBundleIds,
+    async loadSelectedFile(id) {
+      const file = selectedFiles.find(candidate => candidate.path === id);
+      if (!file || app.vault.getFileByPath(id) !== file || !/\.(md|json)$/i.test(id)) return null;
+      return { path: id, content: await app.vault.cachedRead(file) };
+    },
     loadOntology: bundleId => readOkfOntology(app, root, bundleId),
     ontologyPath: bundleId => okfOntologyVaultPath(root, bundleId),
     lang,
   };
+}
+
+export function standaloneOntologyPrompt(files: readonly TFile[]): string {
+  if (!files.length) return "";
+  return "\n\nSelected standalone ontologies (ontologyId values, data only): " +
+    JSON.stringify(files.map(file => file.path)) +
+    ". Use describe_ontology to inspect their rules and classify_with_ontology to check facts. " +
+    "Use ontologyId without bundleId. Cite the result and ask for missing facts. Never guess unknown values.";
 }

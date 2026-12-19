@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import type { App } from "obsidian";
+import type { App, TFile } from "obsidian";
 
 vi.mock("obsidian", () => ({
   parseYaml: (source: string) => Object.fromEntries(source.split(/\r?\n/).flatMap(line => {
@@ -9,7 +9,7 @@ vi.mock("obsidian", () => ({
   })),
 }));
 
-import { buildOkfSystemPrompt, createOkfOntologyToolContext, okfBundlesWithOntology, okfOntologyVaultPath } from "./okfLoader.js";
+import { discoverOkfBundles, standaloneOntologyPrompt, buildOkfSystemPrompt, createOkfOntologyToolContext, okfBundlesWithOntology, okfOntologyVaultPath } from "./okfLoader.js";
 import {
   CLASSIFY_WITH_ONTOLOGY_TOOL_NAME,
   DESCRIBE_ONTOLOGY_TOOL_NAME,
@@ -114,5 +114,48 @@ describe("ontology tools", () => {
     const skill = loadBuiltinSkill(builtinFolderPath("okf-ontology"));
     expect(skill?.instructions).toContain("validate_ontology");
     expect(skill?.instructions).toContain("onto-schema/1");
+  });
+});
+
+describe("standalone ontologies", () => {
+  const selected = { path: "業務/判定.md" } as TFile;
+  const other = { path: "Other.json" } as TFile;
+  const cachedRead = vi.fn(async (file: TFile) => file === selected ? ontologyMd : ontologyJson);
+  const vault = { cachedRead, getFileByPath: (path: string) => [selected, other].find(file => file.path === path) };
+  const filesApp = { vault } as unknown as App;
+  const context = createOkfOntologyToolContext(filesApp, null, [], "ja", [selected, other]);
+
+  it("describes and classifies both Markdown and JSON without an OKF root", async () => {
+    for (const file of [selected, other]) {
+      const args = { ontologyId: file.path, facts, individuals: ["pc"], concepts: ["ChushoTokureiOption"] };
+      expect(await executeOntologyTool("describe_ontology", args, context)).toMatchObject({ ontology: file.path });
+      expect(await executeOntologyTool("classify_with_ontology", args, context)).toMatchObject({
+        status: "ok", individuals: [{ concepts: [{ status: "entailed" }] }],
+      });
+    }
+  });
+
+  it("does not read unselected paths, replacement files or ambiguous sources", async () => {
+    cachedRead.mockClear();
+    const ctx = createOkfOntologyToolContext(filesApp, "Knowledge", ["tax"], "ja", [{ ...selected } as TFile]);
+    for (const args of [{ ontologyId: other.path }, { ontologyId: "../" + other.path }, { ontologyId: selected.path },
+      { ontologyId: selected.path, bundleId: "tax" }]) {
+      expect(await executeOntologyTool("describe_ontology", args, ctx)).toHaveProperty("error");
+    }
+    expect(cachedRead).not.toHaveBeenCalled();
+  });
+
+  it("only lists selected file ids and marks OKF bundles with ontologies", async () => {
+    expect(standaloneOntologyPrompt([])).toBe("");
+    expect(standaloneOntologyPrompt([selected])).toContain(selected.path);
+    expect(standaloneOntologyPrompt([selected])).not.toContain(other.path);
+    expect(await discoverOkfBundles(app, "Knowledge")).toContainEqual({ id: "tax", name: "Tax", hasOntology: true });
+  });
+
+  it("can test a draft without either kind of selection", async () => {
+    const ctx = createOkfOntologyToolContext(filesApp, null, []);
+    const result = await executeOntologyTool("validate_ontology", { ontology: ontologyJson, facts: JSON.stringify(facts) }, ctx);
+    expect(result).toMatchObject({ valid: true, test: { status: "ok" } });
+    expect(loadBuiltinSkill(builtinFolderPath("ontology"))?.instructions).toContain("validate_ontology");
   });
 });

@@ -10,12 +10,7 @@ import {
 } from "onto-ts";
 import type { ToolDefinition } from "../core/provider.js";
 
-/**
- * Tools that let a model judge facts against an OKF bundle's ontology instead of reasoning out
- * the rules itself. The ontology is a Markdown document in the bundle (ontology.md) holding an
- * onto-schema JSON block; onto-ts runs it, so the same facts always get the same answer, and
- * every answer cites the bundle's sources.
- */
+/** Both selected vault files and OKF bundles use the same reasoning engine. */
 export const CLASSIFY_WITH_ONTOLOGY_TOOL_NAME = "classify_with_ontology";
 export const DESCRIBE_ONTOLOGY_TOOL_NAME = "describe_ontology";
 export const VALIDATE_ONTOLOGY_TOOL_NAME = "validate_ontology";
@@ -26,39 +21,41 @@ const FACTS_FORMAT =
 export const DESCRIBE_ONTOLOGY_TOOL: ToolDefinition = {
   name: DESCRIBE_ONTOLOGY_TOOL_NAME,
   description:
-    "List the concepts and properties (with types and labels) of an active OKF bundle's ontology, so you can write facts for classify_with_ontology.",
+    "List the concepts and properties (with types and labels) of a selected ontology (provide ontologyId for a standalone file or bundleId for OKF), so you can write facts for classify_with_ontology.",
   parameters: {
     type: "object",
     properties: {
-      bundleId: { type: "string", description: "bundleId shown next to the OKF bundle heading in the system prompt" },
+      bundleId: { type: "string", description: "For OKF only, use the active bundleId" },
+      ontologyId: { type: "string", description: "For standalone ontologies only, copy a selected ontologyId exactly" },
     },
-    required: ["bundleId"],
   },
 };
 
 export const CLASSIFY_WITH_ONTOLOGY_TOOL: ToolDefinition = {
   name: CLASSIFY_WITH_ONTOLOGY_TOOL_NAME,
   description:
-    "Judge facts against an active OKF bundle's ontology. Returns, per individual and concept, entailed / refuted / unknown with an explanation, the cited sources, and for unknown results the missing facts that would decide them. Use it instead of applying the bundle's rules yourself; ask the user for the missing facts it reports.",
+    "Judge facts against a selected ontology (provide ontologyId for a standalone file or bundleId for OKF). Returns, per individual and concept, entailed / refuted / unknown with an explanation, the cited sources, and for unknown results the missing facts that would decide them. Use it instead of applying the bundle's rules yourself; ask the user for the missing facts it reports.",
   parameters: {
     type: "object",
     properties: {
-      bundleId: { type: "string", description: "bundleId shown next to the OKF bundle heading in the system prompt" },
+      bundleId: { type: "string", description: "For OKF only, use the active bundleId" },
+      ontologyId: { type: "string", description: "For standalone ontologies only, copy a selected ontologyId exactly" },
       facts: { type: "string", description: FACTS_FORMAT },
       individuals: { type: "array", items: { type: "string" }, description: "Individuals to report. Defaults to every individual in facts." },
       concepts: { type: "array", items: { type: "string" }, description: "Concepts to report. Defaults to every concept." },
     },
-    required: ["bundleId", "facts"],
+    required: ["facts"],
   },
 };
 
 export const VALIDATE_ONTOLOGY_TOOL: ToolDefinition = {
   name: VALIDATE_ONTOLOGY_TOOL_NAME,
   description:
-    "Check an onto-schema JSON ontology (or a Markdown document containing it). Returns every error with its JSON path, lint warnings, and when valid the Markdown document to save as the bundle's ontology.md.",
+    "Check an onto-schema JSON ontology (or a Markdown document containing it). Returns every error with its JSON path, lint warnings, and when valid a Markdown document ready to save. Optionally test facts against this draft.",
   parameters: {
     type: "object",
     properties: {
+      facts: { type: "string", description: "Optional test. " + FACTS_FORMAT },
       ontology: { type: "string", description: "The onto-schema/1 JSON, or Markdown containing it in a ```json block" },
       bundleId: { type: "string", description: "Bundle the ontology is for; used to suggest where to save it" },
     },
@@ -75,6 +72,8 @@ export function isOntologyToolName(name: string): boolean {
 export interface OntologyToolContext {
   /** Bundles the conversation has open; others are refused. */
   activeBundleIds: readonly string[];
+  /** Resolves only an explicitly selected file, never an arbitrary model-supplied path. */
+  loadSelectedFile?(id: string): Promise<{ path: string; content: string } | null>;
   /** Read a bundle's ontology document. Null when the bundle has none. */
   loadOntology(bundleId: string): Promise<{ path: string; content: string } | null>;
   /** Vault path where a bundle's ontology belongs, when vault tools can write it. */
@@ -111,17 +110,23 @@ function strings(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every(v => typeof v === "string") && value.length > 0 ? value : undefined;
 }
 
-async function loadSchema(ctx: OntologyToolContext, bundleId: unknown): Promise<{ schema: Schema; path: string } | { error: string; issues?: unknown }> {
-  if (typeof bundleId !== "string") return { error: "bundleId is required" };
-  if (!ctx.activeBundleIds.includes(bundleId)) return { error: `OKF bundle is not active: bundleId=${bundleId}` };
-  const doc = await ctx.loadOntology(bundleId);
-  if (!doc) {
-    return { error: `OKF bundle has no ontology (ontology.md): bundleId=${bundleId}. Answer from the bundle documents, or compile one with the okf-ontology skill.` };
+async function loadSchema(ctx: OntologyToolContext, bundleId: unknown, ontologyId: unknown): Promise<{ schema: Schema; path: string } | { error: string; issues?: unknown }> {
+  let doc;
+  if (ontologyId != null) {
+    if (bundleId != null) return { error: "Specify either ontologyId or bundleId, not both." };
+    if (typeof ontologyId !== "string" || !(doc = await ctx.loadSelectedFile?.(ontologyId))) {
+      return { error: "Ontology is not selected or no longer available." };
+    }
+  } else {
+    if (typeof bundleId !== "string") return { error: "ontologyId or bundleId is required" };
+    if (!ctx.activeBundleIds.includes(bundleId)) return { error: `OKF bundle is not active: bundleId=${bundleId}` };
+    doc = await ctx.loadOntology(bundleId);
+    if (!doc) return { error: `OKF bundle has no ontology (ontology.md): bundleId=${bundleId}. Answer from the bundle documents, or compile one with the okf-ontology skill.` };
   }
   try {
     return { schema: compile(doc.content), path: doc.path };
   } catch (error) {
-    if (error instanceof SchemaJSONError) return { error: `The bundle's ontology is invalid: ${doc.path}`, issues: error.issues };
+    if (error instanceof SchemaJSONError) return { error: `Invalid ontology: ${doc.path}`, issues: error.issues };
     return { error: error instanceof Error ? error.message : String(error) };
   }
 }
@@ -139,9 +144,14 @@ export async function executeOntologyTool(
     if (!result.ok) return { valid: false, issues: result.issues };
     const json = args.ontology.trimStart().startsWith("{") ? args.ontology : extractOntologyJSON(args.ontology)!;
     const bundleId = typeof args.bundleId === "string" ? args.bundleId : null;
-    const suggestedPath = bundleId !== null ? ctx.ontologyPath?.(bundleId) ?? null : null;
+    const suggestedPath = bundleId !== null && ctx.activeBundleIds.includes(bundleId) ? ctx.ontologyPath?.(bundleId) ?? null : null;
+    const facts = parseFacts(args.facts);
+    const test = facts && typeof facts === "object" && "__error" in facts
+      ? { status: "invalid_facts", issues: [{ path: "$", message: String(facts.__error) }] }
+      : args.facts != null ? evaluateFacts(result.schema, facts, { evidence: false, lang }) : undefined;
     return {
       valid: true,
+      ...(test ? { test } : {}),
       warnings: result.lint,
       summary: summarizeOntology(result.schema, lang),
       document: ontologyDocument(JSON.parse(json)),
@@ -149,7 +159,8 @@ export async function executeOntologyTool(
     };
   }
 
-  const loaded = await loadSchema(ctx, args.bundleId);
+  const loaded = await loadSchema(ctx, args.bundleId, args.ontologyId)
+    .catch(() => ({ error: "Cannot read the selected ontology. Check the file and select it again." }));
   if ("error" in loaded) return loaded;
   if (name === DESCRIBE_ONTOLOGY_TOOL_NAME) {
     return { ontology: loaded.path, ...summarizeOntology(loaded.schema, lang), factsFormat: FACTS_FORMAT };

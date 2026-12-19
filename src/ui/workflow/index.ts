@@ -27,3 +27,6 @@ export * from "./WorkflowSelectorModal.js";
 export { default as WorkflowPanel } from "./WorkflowPanel.js";
 export * from "../passwordPrompt.js";
 export * from "../htmlPreview.js";
+
+export { OntologyContext } from "../OntologyPanel.js";
+export { KnowledgeSelector, registerOntologyCommands, useOntologyChat } from "../KnowledgeSelector.js";

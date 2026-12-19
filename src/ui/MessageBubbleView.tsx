@@ -1,3 +1,4 @@
+import { OntologyCards } from "./OntologyPanel.js";
 import { GoogleSearchSuggestions } from "./GoogleSearchSuggestions.js";
 import {
   ToolIndicator,
@@ -616,6 +617,8 @@ export default function MessageBubble({
             })}
         </ToolsUsed>
       )}
+
+      {message.toolCalls && message.toolResults && <OntologyCards calls={message.toolCalls} results={message.toolResults} />}
 
       {/* Attachments display */}
       <Attachments classPrefix={classPrefix} attachments={message.attachments} />

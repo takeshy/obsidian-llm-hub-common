@@ -1110,28 +1110,12 @@ Long material (style guides, glossaries, templates) goes in \`references/<name>.
 // okf-ontology
 // ---------------------------------------------------------------------------
 
-const OKF_ONTOLOGY: BuiltinSkillDefinition = {
-  id: "okf-ontology",
-  name: "okf-ontology",
-  description: "Compile an OKF knowledge bundle's rules (concepts with conditions, thresholds and cited sources) into an ontology (ontology.md) that classify_with_ontology can run. Use when the user asks to turn a bundle into an ontology, to make its rules machine-checkable, or to update the ontology after the bundle changed.",
-  instructions: `# OKF Ontology Skill
-
-You turn the rules of an OKF bundle into an onto-schema/1 ontology. A program (onto-ts) then judges facts with it, so every judgement is repeatable and cites the bundle's sources. Write only rules the bundle states; never add rules from your own knowledge.
-
-## Steps
-
-1. Read the bundle index, then every rule document (types such as Tax Rule, Decision Procedure, Concept) with read_okf_document. Note each document's frontmatter \`sources\` (id, resource, title) and thresholds.
-2. Draft the ontology JSON (format below).
-3. Call validate_ontology with the JSON and the bundleId. Fix every reported issue (each has a JSON path) and every warning you can, then validate again until it is valid with no warnings you could fix.
-4. Save the returned \`document\` as the bundle's ontology.md: with create_note at \`suggestedPath\` when the tool gives one (or update_note if it exists). Without \`suggestedPath\` the bundle is outside the vault: show the document and tell the user to save it as ontology.md in the bundle folder.
-5. Tell the user what the ontology covers and what it leaves out (sums over many items, amounts to compute, unverified provisions).
-
-## Format
+const ONTOLOGY_FORMAT = `## Format
 
 \`\`\`json
 {
   "format": "onto-schema/1",
-  "prefix": "https://example.org/<bundle>#",
+  "prefix": "https://example.org/rules#",
   "title": "...",
   "sources": { "<source id>": { "title": "...", "resource": "/sources/....md" } },
   "properties": {
@@ -1159,9 +1143,42 @@ You turn the rules of an OKF bundle into an onto-schema/1 ontology. A program (o
 - **Thresholds**: "未満" is lt, "以下" is lte, "超" is gt, "以上" is gte. Date periods use gte and lte.
 - **Yes/no facts** are boolean properties tested with hasValue true or false, so an unanswered question stays unknown instead of being guessed.
 - **Choices** (rules saying a taxpayer may choose a treatment) become one concept per option ("...Option"), each defined by its conditions; mutually exclusive treatments use \`not\` of the other concept.
-- **Sources**: every condition derived from a provision carries \`sources\` with the bundle's source ids, and \`sources\` defines each id with its title and resource path.
-- **Out of scope**: sums across many items, computed amounts and date arithmetic. Model their result as a property the application provides (for example \`used_this_year\`), and mention it in step 5.
-- Names use letters, digits, _ and -. Give concepts and properties Japanese labels when the bundle is in Japanese.`,
+- **Sources**: every condition derived from a provision carries \`sources\` with the source ids, and \`sources\` defines each id with its title and resource path.
+- **Out of scope**: sums across many items, computed amounts and date arithmetic. Model their result as a property the application provides (for example \`used_this_year\`), and explain this limitation.
+- Names use letters, digits, _ and -. Give concepts and properties Japanese labels when the source is in Japanese.`;
+
+const ONTOLOGY: BuiltinSkillDefinition = {
+  id: "ontology",
+  name: "ontology",
+  description: "Create, edit, validate and test standalone rule ontologies from notes or natural language. No OKF bundle needed.",
+  instructions: `# Standalone ontology
+1. Extract only rules supplied by the user or the chosen source. Ask about ambiguous boundaries. Preserve source references when available. Do not invent facts or sources.
+2. Draft onto-schema/1 JSON. Use validate_ontology with ontology (JSON string) and no bundleId. Correct errors and review warnings.
+3. Test representative and boundary cases by passing facts (JSON string with individuals and their types and values) to validate_ontology. Check the test results against the expected outcomes. Report missing information.
+4. Offer the validated Markdown document as a standalone note with type: Ontology frontmatter. The user can save and select it from the validation card. Only write or edit notes when requested and permitted. No index.md is needed.
+5. Use describe_ontology and classify_with_ontology with ontologyId for selected standalone files. Keep unknown distinct from refuted.
+
+${ONTOLOGY_FORMAT}`,
+  references: [],
+};
+
+const OKF_ONTOLOGY: BuiltinSkillDefinition = {
+  id: "okf-ontology",
+  name: "okf-ontology",
+  description: "Compile an OKF knowledge bundle's rules (concepts with conditions, thresholds and cited sources) into an ontology (ontology.md) that classify_with_ontology can run. Use when the user asks to turn a bundle into an ontology, to make its rules machine-checkable, or to update the ontology after the bundle changed.",
+  instructions: `# OKF Ontology Skill
+
+You turn the rules of an OKF bundle into an onto-schema/1 ontology. A program (onto-ts) then judges facts with it, so every judgement is repeatable and cites the bundle's sources. Write only rules the bundle states; never add rules from your own knowledge.
+
+## Steps
+
+1. Read the bundle index, then every rule document (types such as Tax Rule, Decision Procedure, Concept) with read_okf_document. Note each document's frontmatter \`sources\` (id, resource, title) and thresholds.
+2. Draft the ontology JSON (format below).
+3. Call validate_ontology with the JSON and the bundleId. Fix every reported issue (each has a JSON path) and every warning you can, then validate again until it is valid with no warnings you could fix.
+4. Save the returned \`document\` as the bundle's ontology.md: with create_note at \`suggestedPath\` when the tool gives one (or update_note if it exists). Without \`suggestedPath\` the bundle is outside the vault: show the document and tell the user to save it as ontology.md in the bundle folder.
+5. Tell the user what the ontology covers and what it leaves out (sums over many items, amounts to compute, unverified provisions).
+
+${ONTOLOGY_FORMAT}`,
   references: [],
 };
 
@@ -1175,6 +1192,7 @@ const ALL_BUILTIN_SKILLS: BuiltinSkillDefinition[] = [
   BASE,
   SKILL_CREATOR,
   OKF_ONTOLOGY,
+  ONTOLOGY,
 ];
 
 /**

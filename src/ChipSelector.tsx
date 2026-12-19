@@ -42,6 +42,9 @@ export interface ChipSelectorProps extends StyleProps {
   icon: ReactNode;
   addLabel: string;
   choices: readonly ChipChoice[];
+  actions?: readonly { label: string; run: () => void }[];
+  onOpen?: () => void;
+  onClose?: () => void;
   groups?: { label: string; all: string; options: readonly { id: string; label: string }[] };
   activeIds: readonly string[];
   onToggle: (id: string) => void;
@@ -50,15 +53,17 @@ export interface ChipSelectorProps extends StyleProps {
 }
 
 /** Chips plus a portalled checklist, shared by skill and OKF selection. */
-export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, choices, groups, activeIds, onToggle, className, disabled }: ChipSelectorProps) {
+export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, choices, actions, onOpen, onClose, groups, activeIds, onToggle, className, disabled }: ChipSelectorProps) {
   const [showDropdown, setShowDropdownState] = useState(false);
   const radioName = useId();
   const [group, setGroup] = useState("");
   const [query, setQuery] = useState("");
   // Each opening starts unfiltered.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const setShowDropdown = useCallback((show: boolean) => {
     setShowDropdownState(show);
-    if (!show) { setQuery(""); setGroup(""); }
+    if (!show) { setQuery(""); setGroup(""); closeRef.current?.(); }
   }, []);
   const selectorRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -98,7 +103,7 @@ export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, ch
   const selectedGroup = availableGroups.length > 1 && availableGroups.some(option => option.id === group) ? group : "";
   const visibleChoices = filterChipChoices(choices, query).filter(choice => !selectedGroup || choice.group === selectedGroup);
 
-  if (choices.length === 0) return null;
+  if (choices.length === 0 && !actions?.length) return null;
   return <div className={`${p}-skill-selector${className ? ` ${className}` : ""}`} ref={selectorRef}>
     <span className={`${p}-skill-icon`} title={addLabel} aria-hidden="true">{icon}</span>
     {choices.filter(choice => activeIds.includes(choice.id)).map(choice => <span key={choice.id} className={`${p}-skill-chip`} title={choice.chipTitle}>
@@ -108,7 +113,7 @@ export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, ch
         : <span className={`${p}-skill-chip-name is-static`}>{choice.name}</span>}
       <button className={`${p}-skill-chip-remove`} onClick={() => onToggle(choice.id)} disabled={disabled || choice.disabled} title={choice.removeTitle}><X size={10} /></button>
     </span>)}
-    <button className={`${p}-skill-add-btn`} onClick={() => setShowDropdown(!showDropdown)} disabled={disabled}
+    <button className={`${p}-skill-add-btn`} onClick={() => { if (!showDropdown) onOpen?.(); setShowDropdown(!showDropdown); }} disabled={disabled}
       title={addLabel} aria-expanded={showDropdown}><Plus size={12} /></button>
     {showDropdown && createPortal(
       <div className={`${p}-skill-dropdown`} ref={dropdownRef}>
@@ -128,6 +133,10 @@ export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, ch
           </label>)}
         </div>}
         <div className={`${p}-skill-dropdown-list`}>
+          {actions?.map(action => <button type="button" key={action.label} disabled={disabled}
+            className="ontology-action" onClick={() => { setShowDropdown(false); action.run(); }}>
+            <Plus size={12} />{action.label}
+          </button>)}
           {visibleChoices.map(choice => <label key={choice.id} className={`${p}-skill-dropdown-item`}>
             <input type="checkbox" checked={activeIds.includes(choice.id)} onChange={() => onToggle(choice.id)} disabled={disabled || choice.disabled} />
             <div className={`${p}-skill-dropdown-info`}>
