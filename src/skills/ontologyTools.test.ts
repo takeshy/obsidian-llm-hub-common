@@ -111,6 +111,13 @@ describe("ontology tools", () => {
     expect(bad.issues[0].path).toBe("$.concepts.A.equivalentTo[0].op");
   });
 
+  it("uses the chat language for validation issues and defaults to English", async () => {
+    const args = { ontology: JSON.stringify({ "@graph": [] }) };
+    const validate = (lang: string | null) => executeOntologyTool(VALIDATE_ONTOLOGY_TOOL_NAME, args, { ...ctx, lang });
+    expect(await validate(null)).toMatchObject({ valid: false, issues: [{ path: "$.prefix", message: expect.stringContaining("namespace") }] });
+    expect(await validate("ja")).toMatchObject({ valid: false, issues: [{ path: "$.prefix", message: expect.stringContaining("名前空間") }] });
+  });
+
   it("saves and rechecks expected results separately from the rules, including mismatches", async () => {
     const test = { ...facts, expected: { pc: { ChushoTokureiOption: "refuted" } } };
     const saved = await executeOntologyTool(VALIDATE_ONTOLOGY_TOOL_NAME, { ontology: ontologyJson, facts: JSON.stringify(test) }, ctx) as any;

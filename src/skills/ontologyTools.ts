@@ -157,7 +157,7 @@ async function loadSchema(ctx: OntologyToolContext, bundleId: unknown, ontologyI
   try {
     return { schema: compile(doc.content), path: doc.path };
   } catch (error) {
-    if (error instanceof SchemaJSONError) return { error: `Invalid ontology: ${doc.path}`, issues: error.issues };
+    if (error instanceof SchemaJSONError) return { error: `Invalid ontology: ${doc.path}`, issues: error.issuesFor({ lang: ctx.lang ?? null }) };
     return { error: error instanceof Error ? error.message : String(error) };
   }
 }
@@ -171,7 +171,7 @@ export async function executeOntologyTool(
   const lang = ctx.lang ?? null;
   if (name === VALIDATE_ONTOLOGY_TOOL_NAME) {
     if (typeof args.ontology !== "string" || !args.ontology.trim()) return { error: "ontology is required" };
-    const result = validateOntology(args.ontology, { draft: true });
+    const result = validateOntology(args.ontology, { draft: true, lang });
     if (!result.ok) return { valid: false, issues: result.issues };
     const bundleId = typeof args.bundleId === "string" ? args.bundleId : null;
     const suggestedPath = bundleId !== null && ctx.activeBundleIds.includes(bundleId) ? ctx.ontologyPath?.(bundleId) ?? null : null;
@@ -184,7 +184,7 @@ export async function executeOntologyTool(
       valid: true,
       ...(test ? { test: withFactGuidance(result.schema, test) } : {}),
       warnings: result.lint,
-      summary: summarizeOntology(result.schema, lang),
+      summary: result.summary,
       document: ontologyDocument(result.schema, test && test.status !== "invalid_facts" ? { facts: facts as OntologyTestJSON } : {}),
       ...(suggestedPath ? { suggestedPath } : {}),
     };

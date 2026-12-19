@@ -96,7 +96,8 @@ function Panel({ chat, file, content, test, close }: PanelProps) {
   const [result, setResult] = useState<EvaluationResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const checked = useMemo(() => validateOntology(raw), [raw]);
+  const lang = getLocale();
+  const checked = useMemo(() => validateOntology(raw, { lang }), [raw, lang]);
   const graph = useMemo(() => checked.ok ? schemaToJSON(checked.schema) : null, [checked]);
   const editFacts = (text: string) => {
     setFacts(text); setResult(null); setError("");
@@ -113,7 +114,7 @@ function Panel({ chat, file, content, test, close }: PanelProps) {
   const run = () => {
     if (!checked.ok) return;
     setError("");
-    setResult(evaluateOntologyTest(checked.schema, facts, { evidence: false, lang: getLocale() }));
+    setResult(evaluateOntologyTest(checked.schema, facts, { evidence: false, lang }));
   };
   const save = async () => {
     if (!checked.ok || busy) return;
@@ -127,7 +128,7 @@ function Panel({ chat, file, content, test, close }: PanelProps) {
     try {
       const hasTest = facts.trim() && facts !== starter;
       if (hasTest) {
-        const testResult = evaluateOntologyTest(checked.schema, facts, { evidence: false, lang: getLocale() });
+        const testResult = evaluateOntologyTest(checked.schema, facts, { evidence: false, lang });
         if (testResult.status === "invalid_facts") {
           setResult(testResult); setError(t("ontology.invalid_facts")); setBusy(false);
           return;
