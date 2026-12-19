@@ -141,6 +141,7 @@ New to `obsidian-llm-hub-common`? Start with the [Integration Manual](MANUAL.md)
 
 | Goal | Guide |
 | --- | --- |
+| Understand ontologies, rule diagrams, comments, local testing, and chat cards | [Ontology Guide (Rules, Diagrams & Testing)](guides/ontology.md) |
 | Build chat views, expand shared CSS, and enforce the markup guard | [Chat UI, Styles & Markup Guard](guides/chat-ui.md) |
 | Integrate Gemini runners, Local LLM streams, chat turns, and voice chat | [Core Runners, Providers & Voice](guides/core-and-chat.md) |
 | Enable Hybrid BM25 + Vector search, Tavily/Brave web search, and Google Grounding policies | [Hybrid Retrieval & Web Search](guides/search-and-rag.md) |

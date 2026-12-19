@@ -2,6 +2,7 @@
 - [Integration Manual](/MANUAL.md)
 - [Public API Reference](/API.md)
 - Guides
+  - [Ontology Guide (Rules, Diagrams & Testing)](/guides/ontology.md)
   - [Chat UI, Styles & Markup Guard](/guides/chat-ui.md)
   - [Core Runners, Providers & Voice](/guides/core-and-chat.md)
   - [Hybrid Retrieval & Web Search](/guides/search-and-rag.md)

@@ -141,6 +141,7 @@ npm pack
 
 | やりたいこと | ガイド |
 | --- | --- |
+| オントロジーの考え方、ルール図、コメント編集、ローカルテスト、チャット連携 | [オントロジーの使い方（ルール図・テスト）](/ja/guides/ontology.md) |
 | チャット画面の組み立て、共通 CSS の展開、マークアップ重複検査 | [チャット UI・スタイル・マークアップ検査](/ja/guides/chat-ui.md) |
 | Gemini ランナー、ローカル LLM ストリーム、チャットターン、音声チャット連携 | [Core ランナー・プロバイダー・音声チャット](/ja/guides/core-and-chat.md) |
 | ハイブリッド BM25 + ベクトル検索、Tavily/Brave 検索、Google Grounding 制限 | [ハイブリッド検索・Web 検索・Grounding](/ja/guides/search-and-rag.md) |

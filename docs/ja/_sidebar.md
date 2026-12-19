@@ -2,6 +2,7 @@
 - [導入マニュアル](/ja/MANUAL.md)
 - [公開 API 一覧](/ja/API.md)
 - 目的別ガイド
+  - [オントロジーの使い方（ルール図・テスト）](/ja/guides/ontology.md)
   - [チャット UI・スタイル・マークアップ検査](/ja/guides/chat-ui.md)
   - [Core ランナー・プロバイダー・音声チャット](/ja/guides/core-and-chat.md)
   - [ハイブリッド検索・Web 検索・Grounding](/ja/guides/search-and-rag.md)
