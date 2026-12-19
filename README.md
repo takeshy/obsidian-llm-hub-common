@@ -111,6 +111,26 @@ class prefix. The esbuild `chatStylesPlugin` and `import "chat-ui:styles"` regis
 the source styles and package styles in the development watch graph. CSS stays
 in the plugin's usual `styles.css` release artifact.
 
+## OKF ontologies
+
+An OKF bundle can carry an ontology: `ontology.md` (frontmatter `type: Ontology`) holding an
+[onto-ts](https://github.com/takeshy/onto-ts) `onto-schema/1` JSON block. The `./skills` entry
+exposes three tools for it:
+
+- `describe_ontology` lists the concepts and properties, so the model can write facts.
+- `classify_with_ontology` judges facts and returns, per individual and concept, entailed /
+  refuted / unknown with an explanation, the cited bundle sources and, for unknown results, the
+  missing facts that would decide them. The model reports this instead of applying the rules itself.
+- `validate_ontology` checks a draft (errors carry JSON paths, plus lint warnings) and returns the
+  Markdown document to save.
+
+Hosts add `ONTOLOGY_TOOLS` next to `read_okf_document`, run them with
+`executeOntologyTool(name, args, createOkfOntologyToolContext(app, root, activeBundleIds))`, and
+pass `{ ontologyTools: true }` to `buildOkfSystemPrompt` so bundles with an ontology tell the model
+to use them. The built-in `okf-ontology` skill compiles a bundle into an ontology with
+`read_okf_document`, `validate_ontology` and `create_note`. Compiled ontologies are cached by
+document content.
+
 ## External Web search and usage
 
 `createWebSearchSession` and `searchWeb` normalize Tavily and Brave Search results

@@ -45,6 +45,7 @@ export interface OkfBundle {
 }
 
 const MAX_BODY_CHARS = 20_000;
+const OKF_ONTOLOGY_PROMPT_NOTE = "\n\nThis bundle has an ontology (ontology.md). To decide whether its rules apply to concrete facts, call classify_with_ontology (describe_ontology lists the concepts and properties) instead of applying the rules yourself. Report its result with the cited sources, and ask the user for the missing facts it lists.";
 const OKF_SYSTEM_PROMPT_INTRO = "The following Open Knowledge Format (OKF) knowledge bundles are active. Each bundle section below is only that bundle's index document (its table of contents) — not the full knowledge base. When the index alone doesn't give enough detail to answer, call the read_okf_document tool with the bundleId shown in the section heading and a document path referenced in that index (leading slashes are fine) to fetch that document's full content. Prefer these curated bundles' definitions, relationships, and documented procedures when answering domain questions. If relevant knowledge may exist outside these indexes, use vault tools or semantic search when available before guessing.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -227,7 +228,12 @@ export function buildBuiltinOkfSystemPrompt(): string {
  * Only each selected bundle's index.md is included. Other documents are read
  * on demand with readOkfDocument().
  */
-export async function buildOkfSystemPrompt(app: App, root: string, selectedBundleIds: string[]): Promise<string> {
+export async function buildOkfSystemPrompt(
+  app: App,
+  root: string,
+  selectedBundleIds: string[],
+  options: { ontologyTools?: boolean } = {},
+): Promise<string> {
   if (selectedBundleIds.length === 0) return "";
 
   const sections: string[] = [];
@@ -245,7 +251,9 @@ export async function buildOkfSystemPrompt(app: App, root: string, selectedBundl
     if (!indexRef) continue;
     const index = toDocument(indexRef.path, await indexRef.read());
     const name = index.title || bundleId.split("/").pop() || rootBasename(root);
-    sections.push(formatIndexSection(bundleId, name, index));
+    const ontologyPath = ontologyRefPath(bundleId).toLowerCase();
+    const hasOntology = options.ontologyTools === true && refs.some(ref => ref.path.toLowerCase() === ontologyPath);
+    sections.push(formatIndexSection(bundleId, name, index) + (hasOntology ? OKF_ONTOLOGY_PROMPT_NOTE : ""));
   }
 
   return sections.length > 0 ? `\n\n${OKF_SYSTEM_PROMPT_INTRO}\n${sections.join("\n")}` : "";
@@ -290,4 +298,63 @@ export async function readOkfDocument(app: App, root: string | null, bundleId: s
   );
   if (!ref || isLogFile(ref.path)) return null;
   return toDocument(ref.path, await ref.read());
+}
+
+/** Where an OKF bundle keeps its ontology: a Markdown document holding an onto-schema JSON block. */
+export const OKF_ONTOLOGY_PATH = "ontology.md";
+
+/** The bundle-relative path of a bundle's ontology document, if the bundle has one. */
+function ontologyRefPath(bundleId: string): string {
+  return bundleId ? `${bundleId}/${OKF_ONTOLOGY_PATH}` : OKF_ONTOLOGY_PATH;
+}
+
+/**
+ * Read the ontology document of one OKF bundle under `root`. Returns null when the bundle has
+ * none, so callers can tell a missing ontology from a broken one.
+ */
+export async function readOkfOntology(app: App, root: string | null, bundleId: string): Promise<{ path: string; content: string } | null> {
+  if (root === null || isBuiltinOkfBundleId(bundleId)) return null;
+  const cleanBundleId = normalizeDocumentPath(bundleId);
+  if (bundleId && cleanBundleId === null) return null;
+  const target = ontologyRefPath(cleanBundleId ?? "").toLowerCase();
+  const refs = await listMarkdown(app, root);
+  const ref = refs.find(candidate => candidate.path.toLowerCase() === target);
+  return ref ? { path: ref.path, content: await ref.read() } : null;
+}
+
+/** Bundle ids among `bundleIds` that carry an ontology document. */
+export async function okfBundlesWithOntology(app: App, root: string | null, bundleIds: readonly string[]): Promise<string[]> {
+  if (root === null) return [];
+  const ids = bundleIds.filter(id => !isBuiltinOkfBundleId(id));
+  if (ids.length === 0) return [];
+  const paths = new Set((await listMarkdown(app, root)).map(ref => ref.path.toLowerCase()));
+  return ids.filter(id => paths.has(ontologyRefPath(id).toLowerCase()));
+}
+
+/**
+ * The vault path where a bundle's ontology document belongs, or null when the OKF root is an
+ * external directory that vault tools cannot write.
+ */
+export function okfOntologyVaultPath(root: string | null, bundleId: string): string | null {
+  if (root === null || isAbsolutePath(root) || isBuiltinOkfBundleId(bundleId)) return null;
+  const base = normalizePathSeparators(root).replace(/^\/+|\/+$/g, "");
+  return [base, ontologyRefPath(bundleId)].filter(Boolean).join("/");
+}
+
+/**
+ * The vault side of the ontology tools: reads ontology documents from the bundles a conversation
+ * has open under `root`.
+ */
+export function createOkfOntologyToolContext(
+  app: App,
+  root: string | null,
+  activeBundleIds: readonly string[],
+  lang: string | null = null,
+): import("./ontologyTools.js").OntologyToolContext {
+  return {
+    activeBundleIds,
+    loadOntology: bundleId => readOkfOntology(app, root, bundleId),
+    ontologyPath: bundleId => okfOntologyVaultPath(root, bundleId),
+    lang,
+  };
 }

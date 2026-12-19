@@ -1107,6 +1107,65 @@ Long material (style guides, glossaries, templates) goes in \`references/<name>.
 };
 
 // ---------------------------------------------------------------------------
+// okf-ontology
+// ---------------------------------------------------------------------------
+
+const OKF_ONTOLOGY: BuiltinSkillDefinition = {
+  id: "okf-ontology",
+  name: "okf-ontology",
+  description: "Compile an OKF knowledge bundle's rules (concepts with conditions, thresholds and cited sources) into an ontology (ontology.md) that classify_with_ontology can run. Use when the user asks to turn a bundle into an ontology, to make its rules machine-checkable, or to update the ontology after the bundle changed.",
+  instructions: `# OKF Ontology Skill
+
+You turn the rules of an OKF bundle into an onto-schema/1 ontology. A program (onto-ts) then judges facts with it, so every judgement is repeatable and cites the bundle's sources. Write only rules the bundle states; never add rules from your own knowledge.
+
+## Steps
+
+1. Read the bundle index, then every rule document (types such as Tax Rule, Decision Procedure, Concept) with read_okf_document. Note each document's frontmatter \`sources\` (id, resource, title) and thresholds.
+2. Draft the ontology JSON (format below).
+3. Call validate_ontology with the JSON and the bundleId. Fix every reported issue (each has a JSON path) and every warning you can, then validate again until it is valid with no warnings you could fix.
+4. Save the returned \`document\` as the bundle's ontology.md: with create_note at \`suggestedPath\` when the tool gives one (or update_note if it exists). Without \`suggestedPath\` the bundle is outside the vault: show the document and tell the user to save it as ontology.md in the bundle folder.
+5. Tell the user what the ontology covers and what it leaves out (sums over many items, amounts to compute, unverified provisions).
+
+## Format
+
+\`\`\`json
+{
+  "format": "onto-schema/1",
+  "prefix": "https://example.org/<bundle>#",
+  "title": "...",
+  "sources": { "<source id>": { "title": "...", "resource": "/sources/....md" } },
+  "properties": {
+    "acquisition_cost": { "type": "integer", "functional": true, "label": "取得価額（円）" },
+    "acquired_on": { "type": "date", "functional": true, "label": "取得日" },
+    "blue_return": { "type": "boolean", "functional": true, "label": "青色申告の承認" },
+    "owner": { "functional": true, "range": "Taxpayer", "label": "所有者" }
+  },
+  "concepts": {
+    "Asset": { "label": "減価償却資産", "properties": ["acquisition_cost", "acquired_on", "owner"] },
+    "SmallAsset": {
+      "label": "少額の減価償却資産",
+      "subClassOf": ["Asset"],
+      "equivalentTo": [
+        "Asset",
+        { "op": "dataSome", "property": "acquisition_cost", "range": { "lt": 100000 }, "sources": ["<source id>"] }
+      ]
+    }
+  }
+}
+\`\`\`
+
+- **Concepts**: \`equivalentTo\` lists conditions that are together necessary and sufficient (all must hold; then the individual belongs). \`subClassOf\` lists parents and conditions that only follow from membership. A concept a user must declare (a taxpayer, an asset) has no \`equivalentTo\`.
+- **Conditions** (\`op\`): \`some\` (a value of property is isA), \`all\` (every value is isA, or notA), \`hasValue\` (property has value: true/false, a number, a term), \`union\` / \`intersection\` / \`not\` (of: concepts or conditions), \`min\` / \`max\` / \`exact\` (count of values, optional isA), \`dataSome\` / \`dataAll\` (value range: gt, gte, lt, lte with integers, or "YYYY-MM-DD" dates; dataAll needs a functional property).
+- **Thresholds**: "未満" is lt, "以下" is lte, "超" is gt, "以上" is gte. Date periods use gte and lte.
+- **Yes/no facts** are boolean properties tested with hasValue true or false, so an unanswered question stays unknown instead of being guessed.
+- **Choices** (rules saying a taxpayer may choose a treatment) become one concept per option ("...Option"), each defined by its conditions; mutually exclusive treatments use \`not\` of the other concept.
+- **Sources**: every condition derived from a provision carries \`sources\` with the bundle's source ids, and \`sources\` defines each id with its title and resource path.
+- **Out of scope**: sums across many items, computed amounts and date arithmetic. Model their result as a property the application provides (for example \`used_this_year\`), and mention it in step 5.
+- Names use letters, digits, _ and -. Give concepts and properties Japanese labels when the bundle is in Japanese.`,
+  references: [],
+};
+
+// ---------------------------------------------------------------------------
 // Registry
 // ---------------------------------------------------------------------------
 
@@ -1115,6 +1174,7 @@ const ALL_BUILTIN_SKILLS: BuiltinSkillDefinition[] = [
   JSON_CANVAS,
   BASE,
   SKILL_CREATOR,
+  OKF_ONTOLOGY,
 ];
 
 /**

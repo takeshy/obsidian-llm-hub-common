@@ -1,6 +1,6 @@
 {
   "name": "obsidian-llm-hub-common",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "description": "Shared React chat UI, workflow engine and core services for Obsidian AI plugins",
   "license": "MIT",
   "type": "module",
@@ -144,6 +144,7 @@
   },
   "dependencies": {
     "diff": "^8.0.4",
+    "onto-ts": "file:../onto-ts",
     "pdf-lib": "^1.17.1"
   },
   "overrides": {

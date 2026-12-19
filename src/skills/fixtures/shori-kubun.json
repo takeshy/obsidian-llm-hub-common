@@ -1,0 +1,84 @@
+{
+  "format": "onto-schema/1",
+  "prefix": "https://example.org/jp-tax#",
+  "title": "減価償却資産の処理区分（jp-tax-okf の見本から）",
+  "sources": {
+    "shorei-138": { "title": "所得税法施行令 第138条", "resource": "/sources/shotokuzeiho-shikorei-138.md" },
+    "shorei-139": { "title": "所得税法施行令 第139条", "resource": "/sources/shotokuzeiho-shikorei-139.md" },
+    "sochi-28-2": { "title": "租税特別措置法 第28条の2", "resource": "/sources/sochiho-28-2.md" },
+    "sochirei-18-5": { "title": "租税特別措置法施行令 第18条の5", "resource": "/sources/sochiho-shikorei-18-5.md" }
+  },
+  "properties": {
+    "acquisition_cost": { "type": "integer", "functional": true, "label": "取得価額（円）" },
+    "acquired_on": { "type": "date", "functional": true, "label": "取得日" },
+    "lease_asset": { "type": "boolean", "functional": true, "label": "リース資産か" },
+    "short_life": { "type": "boolean", "functional": true, "label": "使用可能期間が1年未満か" },
+    "lent_not_main": { "type": "boolean", "functional": true, "label": "主要な業務以外の貸付け用か" },
+    "owner": { "functional": true, "range": "Taxpayer", "label": "所有者" },
+    "blue_return": { "type": "boolean", "functional": true, "label": "青色申告の承認を受けているか" },
+    "employees": { "type": "integer", "functional": true, "label": "常時使用する従業員の数" }
+  },
+  "concepts": {
+    "Taxpayer": {
+      "label": "個人事業者",
+      "properties": ["blue_return", "employees"]
+    },
+    "SmallBlueBusiness": {
+      "label": "青色申告の中小事業者",
+      "subClassOf": ["Taxpayer"],
+      "equivalentTo": [
+        { "op": "hasValue", "property": "blue_return", "value": true },
+        { "op": "dataSome", "property": "employees", "range": { "lte": 400 } }
+      ],
+      "sources": ["sochi-28-2", "sochirei-18-5"]
+    },
+    "Asset": {
+      "label": "減価償却資産",
+      "properties": ["acquisition_cost", "acquired_on", "lease_asset", "short_life", "lent_not_main", "owner"]
+    },
+    "OrdinaryAsset": {
+      "label": "リースでも主要業務以外の貸付け用でもない資産",
+      "subClassOf": ["Asset"],
+      "equivalentTo": [
+        { "op": "hasValue", "property": "lease_asset", "value": false },
+        { "op": "hasValue", "property": "lent_not_main", "value": false }
+      ],
+      "sources": ["shorei-138"]
+    },
+    "ShogakuAsset": {
+      "label": "少額の減価償却資産（全額経費）",
+      "subClassOf": ["OrdinaryAsset"],
+      "equivalentTo": [
+        "OrdinaryAsset",
+        {
+          "op": "union",
+          "of": [
+            { "op": "dataSome", "property": "acquisition_cost", "range": { "lt": 100000 } },
+            { "op": "hasValue", "property": "short_life", "value": true }
+          ],
+          "sources": ["shorei-138"]
+        }
+      ]
+    },
+    "IkkatsuOption": {
+      "label": "一括償却資産を選べる",
+      "subClassOf": ["OrdinaryAsset"],
+      "equivalentTo": [
+        "OrdinaryAsset",
+        { "op": "not", "of": "ShogakuAsset", "sources": ["shorei-139"] },
+        { "op": "dataSome", "property": "acquisition_cost", "range": { "lt": 200000 }, "sources": ["shorei-139"] }
+      ]
+    },
+    "ChushoTokureiOption": {
+      "label": "中小事業者の少額減価償却資産の特例を選べる",
+      "subClassOf": ["OrdinaryAsset"],
+      "equivalentTo": [
+        "OrdinaryAsset",
+        { "op": "not", "of": "ShogakuAsset", "sources": ["sochi-28-2"] },
+        { "op": "dataSome", "property": "acquisition_cost", "range": { "lt": 400000 }, "sources": ["sochi-28-2"] },
+        { "op": "dataSome", "property": "acquired_on", "range": { "gte": "2006-04-01", "lte": "2029-03-31" }, "sources": ["sochi-28-2"] },
+        { "op": "some", "property": "owner", "isA": "SmallBlueBusiness", "sources": ["sochi-28-2"] }
+      ]
+    }
+  }
+}
