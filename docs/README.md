@@ -5,7 +5,7 @@ The visual baseline is **Local LLM Hub**. This is an npm library bundled directl
 
 > **Quick Links**: [Ontology Guide (with screenshots)](guides/ontology.md) · [Integration Manual](MANUAL.md) · [Public API Reference](API.md)
 
-![Shared Chat UI rendered in LLM Hub](images/chat-ui.png)
+![Shared Chat UI rendered in LLM Hub](images/en/chat-ui.png)
 
 ## Features
 

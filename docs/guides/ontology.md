@@ -20,8 +20,8 @@ Unlike ordinary `if/else` code that treats missing fields as `false`, an ontolog
 
 | Status | Meaning | What the AI Does |
 | --- | --- | --- |
-| **Entailed** (`entailed`) | The given facts mathematically satisfy the rule. | Reports the conclusion with the explanation and rule citations. |
-| **Refuted** (`refuted`) | The given facts contradict the rule (e.g. amount is below threshold). | Explains which condition was not met. |
+| **Applies** (`entailed`) | The given facts mathematically satisfy the rule. | Reports the conclusion with the explanation and rule citations. |
+| **Does not apply** (`refuted`) | The given facts contradict the rule (e.g. amount is below threshold). | Explains which condition was not met. |
 | **Unknown** (`unknown`) | Not enough facts were provided to decide yet. | Reads the structured **missing facts** list and asks the user for the exact missing information. |
 
 ---
@@ -30,15 +30,15 @@ Unlike ordinary `if/else` code that treats missing fields as `false`, an ontolog
 
 At the bottom of the chat composer, the **Knowledge** row lets you attach OKF bundles and standalone ontology files (`◇` diamond chips) to the current conversation.
 
-![Knowledge selector popup showing OKF bundles and auto-discovered ontology files](../images/ontology-selector-menu.png)
+![Knowledge selector popup showing OKF bundles and auto-discovered ontology files](../images/en/ontology-selector-menu.png)
 
 - Click **`+`** to open the Knowledge selector:
   - **OKF**: Built-in or vault OKF bundles (bundles that include `ontology.md` show an `Ontology` badge).
-  - **Files**: Auto-discovered ontology files in your vault (any `.jsonld` file, files under an `Ontologies/` folder, files named `ontology` / `*.ontology`, or Markdown notes with `type: Ontology` frontmatter).
-  - **Pick file**: Choose any `.md`, `.jsonld`, or `.json` file in the vault.
-  - **Create new**: Open the Ontology Workbench modal to write, validate, or ask AI to draft a new ontology.
+  - **Ontologies**: Auto-discovered ontology files in your vault (any `.jsonld` file, files under an `Ontologies/` folder, files named `ontology` / `*.ontology`, or Markdown notes with `type: Ontology` frontmatter).
+  - **Choose a vault file (`.md`, `.jsonld` or `.json`)**: Pick any file in the vault manually.
+  - **Create an ontology**: Open the Ontology Workbench modal to write, validate, or ask AI to draft a new ontology.
 - Click **`×`** on a chip to detach it from the conversation.
-- Click the **chip name** itself (e.g. `サンプル 01 送料無料`) to open the **Ontology Workbench** modal for visual inspection and local testing.
+- Click the **chip name** itself (e.g. `Sample 01 Free Shipping`) to open the **Ontology Workbench** modal for visual inspection and local testing.
 
 ---
 
@@ -85,7 +85,7 @@ title: Sample 01 Free Shipping
 
 Clicking an ontology chip (or running **Validate ontology** from the file menu / command palette) opens the **Ontology Workbench** modal:
 
-![Ontology Workbench showing validation status and the concept rule diagram](../images/ontology-diagram.png)
+![Ontology Workbench showing validation status and the concept rule diagram](../images/en/ontology-diagram.png)
 
 - **Validation status**: Shows `✓ Valid` along with any schema errors (with JSONPath locations) or lint warnings (such as uncited rules or unused properties).
 - **Rule diagram (`OntologyGraph`)**: Draws every concept directly from the parsed `jsonld` block:
@@ -94,7 +94,7 @@ Clicking an ontology chip (or running **Validate ontology** from the file menu /
   - When an ontology has more than 5 concepts, a dropdown lets you focus on one concept at a time; clicking a referenced concept jumps straight to it.
 - **Edit comments (`rdfs:comment`)**: Click **Edit comments** below the diagram to add human-readable notes to the ontology itself and each named class. Comments appear right inside the diagram and are saved back into the `jsonld` block **without affecting inference**.
 
-![Inline comment editor for the ontology and each named class](../images/ontology-comments.png)
+![Inline comment editor for the ontology and each named class](../images/en/ontology-comments.png)
 
 ---
 
@@ -102,12 +102,12 @@ Clicking an ontology chip (or running **Validate ontology** from the file menu /
 
 Inside the **Test** section of the Ontology Workbench modal:
 
-![Local ontology test runner showing expected vs. actual results](../images/ontology-test-result.png)
+![Local ontology test runner showing expected vs. actual results](../images/en/ontology-test-result.png)
 
-1. The **Facts** editor loads the note's `json` test block automatically (if present), and lists available property names and types right above the editor.
-2. Click **Run** to evaluate locally via `onto-ts` (no LLM call, no API cost, and **the existing note is not modified**).
-3. If `"expected"` is included, a **comparison table** shows `✓` / `✗` for each `(individual, concept)` pair alongside the total pass count (e.g. `2 / 2 matched`).
-4. Expand **Details** to inspect per-concept status badges (`entailed` / `refuted` / `unknown`), human-readable explanations, **missing facts**, and **source citations**.
+1. The **Test data (JSON)** editor loads the note's `json` test block automatically (if present), and lists available property names and types right above the editor.
+2. Click **Run locally** to evaluate locally via `onto-ts` (no LLM call, no API cost, and **the existing note is not modified**).
+3. If `"expected"` is included, a **comparison table** shows `✓` / `✗` for each `(individual, concept)` pair alongside the total pass count (e.g. `3 of 3 matched`).
+4. Expand **Results and explanations** to inspect per-concept status badges (`Applies` / `Does not apply` / `Unknown`), human-readable explanations, **missing facts**, and **source citations**.
 5. Click **Reset** at any time to restore the note's original test JSON.
 
 ---
