@@ -20,8 +20,11 @@ vi.mock("obsidian", () => ({
 
 const makeFile = (path: string) => ({ path, basename: path.split("/").pop()!.split(".")[0], extension: path.split(".").pop() }) as TFile;
 const note = makeFile("Rules/Assets.md");
-const files = [note, makeFile("Ontologies/Tax.json"), makeFile("Notes/Other.md")];
-const schema = JSON.stringify({ format: "onto-schema/1", prefix: "https://example.org/#", concepts: { Item: {} } });
+const files = [note, makeFile("Notes/Tax.jsonld"), makeFile("Notes/Other.md")];
+const schema = JSON.stringify({
+  "@context": { ex: "https://example.org/#", owl: "http://www.w3.org/2002/07/owl#" },
+  "@graph": [{ "@id": "ex:Item", "@type": "owl:Class" }],
+});
 
 function mockChat(): OntologyChat {
   const vault = {
@@ -79,7 +82,14 @@ describe("ontology UI", () => {
     setPath("My rules.md");
     await act(async () => { button("保存してチャットで使用").click(); });
     expect(chat.app.vault.create).toHaveBeenCalledWith("My rules.md", expect.stringContaining("type: Ontology"));
+    expect(chat.app.vault.create).toHaveBeenCalledWith("My rules.md", expect.stringContaining("```jsonld"));
     expect(chat.select).toHaveBeenCalledWith(makeFile("My rules.md"));
+  });
+
+  it("shows the active status when inspecting a selected ontology", () => {
+    act(() => showOntology({ ...mockChat(), files: [note] }, schema, note, true));
+    expect(document.body.textContent).toContain("このチャットで使用中");
+    expect(document.body.textContent).not.toContain("このオントロジーをチャットで使用");
   });
 
   it("renders explanations and missing facts from a local model's serialized result", () => {

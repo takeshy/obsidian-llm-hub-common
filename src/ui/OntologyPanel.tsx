@@ -2,7 +2,7 @@ import { Modal, Notice, normalizePath, type App, type TFile } from "obsidian";
 import { render, createContext } from "preact";
 import { useContext, useMemo, useState } from "preact/hooks";
 import {
-  evaluateFacts, ontologyDocument, schemaToJSON, validateOntology,
+  evaluateFacts, ontologyDocument, schemaFromJSON, schemaToJSON, schemaToJSONLD, validateOntology,
   type EvaluationResult, type FillerJSON, type SchemaJSON, type SchemaJSONIssue,
 } from "onto-ts";
 import { t, getLocale } from "../i18n/index.js";
@@ -88,11 +88,11 @@ export function OntologyGraph({ model }: { model: SchemaJSON }) {
   </div>;
 }
 
-const example = {
+const example = schemaToJSONLD(schemaFromJSON({
   format: "onto-schema/1", prefix: "https://example.org/rules#",
   properties: { price: { type: "integer", functional: true } },
   concepts: { LowPrice: { equivalentTo: [{ op: "dataSome", property: "price", range: { lt: 100 } }] } },
-};
+}));
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
 
 interface PanelProps {
@@ -129,7 +129,7 @@ function Panel({ chat, file, content, test, close }: PanelProps) {
     }
     setBusy(true);
     try {
-      const doc = raw.trimStart().startsWith("{") ? ontologyDocument(JSON.parse(raw), {
+      const doc = /^\s*[\[{]/.test(raw) ? ontologyDocument(checked.schema, {
         title: checked.schema.title || target.split("/").pop()!.slice(0, -3),
       }) : raw;
       const created = await vault.create(target, doc);
@@ -163,8 +163,10 @@ function Panel({ chat, file, content, test, close }: PanelProps) {
           {result && <div className="ontology-card" aria-live="polite"><OntologyResult result={result} /></div>}
         </details>
         {!file && <label>{t("ontology.path")}<input type="text" value={path} onInput={e => setPath(e.currentTarget.value)} /></label>}
-        {file ? <button className="mod-cta" onClick={() => { chat.select(file); close(); }}>{t("ontology.use")}</button>
-          : <button className="mod-cta" disabled={busy} onClick={() => void save()}>{t("ontology.save")}</button>}
+        {!file && <button className="mod-cta" disabled={busy} onClick={() => void save()}>{t("ontology.save")}</button>}
+        {file && (chat.files.includes(file)
+          ? <p>✓ {t("ontology.inUse")}</p>
+          : <button className="mod-cta" onClick={() => { chat.select(file); close(); }}>{t("ontology.use")}</button>)}
       </>}
     {error && <div role="alert" className="ontology-issue">{error}</div>}
   </div>;

@@ -2,7 +2,7 @@ import {
   evaluateFacts,
   extractOntologyJSON,
   ontologyDocument,
-  schemaFromJSON,
+  schemaFromJSONLD,
   SchemaJSONError,
   summarizeOntology,
   validateOntology,
@@ -58,12 +58,12 @@ export const CLASSIFY_WITH_ONTOLOGY_TOOL: ToolDefinition = {
 export const VALIDATE_ONTOLOGY_TOOL: ToolDefinition = {
   name: VALIDATE_ONTOLOGY_TOOL_NAME,
   description:
-    "Check an onto-schema JSON ontology (or a Markdown document containing it). Returns every error with its JSON path, lint warnings, and when valid a Markdown document ready to save. Optionally test facts against this draft.",
+    "Validate a compact ontology draft or JSON-LD and optionally test facts. Returns issues, warnings and a ready-to-save Markdown document containing OWL in JSON-LD. Save the returned document verbatim.",
   parameters: {
     type: "object",
     properties: {
       facts: { type: "string", description: "Optional test. " + FACTS_FORMAT },
-      ontology: { type: "string", description: "The onto-schema/1 JSON, or Markdown containing it in a ```json block" },
+      ontology: { type: "string", description: "Use a compact onto-schema/1 JSON string for a new draft. Existing definitions can be JSON-LD or Markdown with a jsonld block." },
       bundleId: { type: "string", description: "Bundle the ontology is for; used to suggest where to save it" },
     },
     required: ["ontology"],
@@ -96,9 +96,9 @@ const MAX_CACHED = 8;
 function compile(content: string): Schema {
   const cached = compiled.get(content);
   if (cached) return cached;
-  const json = content.trimStart().startsWith("{") ? content : extractOntologyJSON(content);
-  if (json === null) throw new SchemaJSONError([{ path: "$", message: "No onto-schema/1 JSON block found in the ontology document" }]);
-  const schema = schemaFromJSON(json);
+  const json = /^\s*[\[{]/.test(content) ? content : extractOntologyJSON(content);
+  if (json === null) throw new SchemaJSONError([{ path: "$", message: "No JSON-LD definition found in the ontology document" }]);
+  const schema = schemaFromJSONLD(json);
   if (compiled.size >= MAX_CACHED) compiled.delete(compiled.keys().next().value as string);
   compiled.set(content, schema);
   return schema;
@@ -167,9 +167,8 @@ export async function executeOntologyTool(
   const lang = ctx.lang ?? null;
   if (name === VALIDATE_ONTOLOGY_TOOL_NAME) {
     if (typeof args.ontology !== "string" || !args.ontology.trim()) return { error: "ontology is required" };
-    const result = validateOntology(args.ontology);
+    const result = validateOntology(args.ontology, { draft: true });
     if (!result.ok) return { valid: false, issues: result.issues };
-    const json = args.ontology.trimStart().startsWith("{") ? args.ontology : extractOntologyJSON(args.ontology)!;
     const bundleId = typeof args.bundleId === "string" ? args.bundleId : null;
     const suggestedPath = bundleId !== null && ctx.activeBundleIds.includes(bundleId) ? ctx.ontologyPath?.(bundleId) ?? null : null;
     const facts = parseFacts(args.facts);
@@ -181,7 +180,7 @@ export async function executeOntologyTool(
       ...(test ? { test: withFactGuidance(result.schema, test) } : {}),
       warnings: result.lint,
       summary: summarizeOntology(result.schema, lang),
-      document: ontologyDocument(JSON.parse(json)),
+      document: ontologyDocument(result.schema),
       ...(suggestedPath ? { suggestedPath } : {}),
     };
   }

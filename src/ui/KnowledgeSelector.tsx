@@ -6,7 +6,7 @@ import { t } from "../i18n/index.js";
 import type { OkfBundle } from "../skills/okfLoader.js";
 import { inspectOntology, OntologyContext, showOntology, type OntologyChat } from "./OntologyPanel.js";
 
-const supported = (file: TFile) => /^(md|json)$/i.test(file.extension);
+const supported = (file: TFile) => /^(md|jsonld|json)$/i.test(file.extension);
 const mountedChats = new WeakMap<Plugin, OntologyChat>();
 
 /** File commands also work when the chat was closed. Validation and testing stay local. */
@@ -28,7 +28,7 @@ export function registerOntologyCommands(plugin: Plugin, reveal: () => Promise<v
         await send(chat => chat.draft(file.path + "\n\n" + content));
         return;
       }
-      await inspectOntology({
+      await inspectOntology(mountedChats.get(plugin) ?? {
         app, files: [],
         select: chosen => void send(chat => chat.select(chosen)),
         remove: () => {}, draft: () => {},
@@ -94,7 +94,7 @@ class PickFile extends FuzzySuggestModal<TFile> {
 export function discoverOntologies(app: App) {
   return app.vault.getFiles().filter(file => {
     if (!supported(file)) return false;
-    if (/^(?:ontology|.+\.ontology)$/i.test(file.basename) || /(^|\/)Ontologies\//i.test(file.path)) return true;
+    if (file.extension.toLowerCase() === "jsonld" || /^(?:ontology|.+\.ontology)$/i.test(file.basename) || /(^|\/)Ontologies\//i.test(file.path)) return true;
     return file.extension === "md" && String(app.metadataCache.getFileCache(file)?.frontmatter?.type).toLowerCase() === "ontology";
   }).sort((a, b) => a.path.localeCompare(b.path));
 }

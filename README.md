@@ -72,6 +72,13 @@ needed before release.
 
 ## Consumer packages
 
+The ontology tools use a local archive of `onto-ts` in `vendor/`. When updating
+it, build and pack the library in its own repository, copy the versioned archive
+here, update the dependency and keep `onto-ts` in `bundleDependencies`. The
+consumer archive includes the runtime and its license. AI drafts use compact
+JSON. The saved Markdown contains one OWL graph in a `jsonld` block. Standalone
+JSON-LD files can also be selected directly.
+
 Plugins currently pin prebuilt archives checked into their own `vendor/` directory:
 
 ```json

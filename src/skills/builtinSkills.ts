@@ -1110,7 +1110,11 @@ Long material (style guides, glossaries, templates) goes in \`references/<name>.
 // okf-ontology
 // ---------------------------------------------------------------------------
 
-const ONTOLOGY_FORMAT = `## Format
+const ONTOLOGY_FORMAT = `## Draft for validate_ontology
+
+Generate compact onto-schema/1 only as the tool argument. Use an absolute IRI prefix ending in # or /.
+The tool converts the draft into an OWL graph in a jsonld block. Save its returned document exactly.
+Keep test facts separate. Do not save a compact draft or a second copy of the rules in the note.
 
 \`\`\`json
 {
@@ -1168,7 +1172,7 @@ const OKF_ONTOLOGY: BuiltinSkillDefinition = {
   description: "Compile an OKF knowledge bundle's rules (concepts with conditions, thresholds and cited sources) into an ontology (ontology.md) that classify_with_ontology can run. Use when the user asks to turn a bundle into an ontology, to make its rules machine-checkable, or to update the ontology after the bundle changed.",
   instructions: `# OKF Ontology Skill
 
-You turn the rules of an OKF bundle into an onto-schema/1 ontology. A program (onto-ts) then judges facts with it, so every judgement is repeatable and cites the bundle's sources. Write only rules the bundle states; never add rules from your own knowledge.
+You turn the rules of an OKF bundle into an OWL ontology saved as JSON-LD. A program (onto-ts) then judges facts with it. Write only rules the bundle states and cite their sources.
 
 ## Steps
 

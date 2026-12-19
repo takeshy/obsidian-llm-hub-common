@@ -363,7 +363,7 @@ export function createOkfOntologyToolContext(
     activeBundleIds,
     async loadSelectedFile(id) {
       const file = selectedFiles.find(candidate => candidate.path === id);
-      if (!file || app.vault.getFileByPath(id) !== file || !/\.(md|json)$/i.test(id)) return null;
+      if (!file || app.vault.getFileByPath(id) !== file || !/\.(md|jsonld|json)$/i.test(id)) return null;
       return { path: id, content: await app.vault.cachedRead(file) };
     },
     loadOntology: bundleId => readOkfOntology(app, root, bundleId),

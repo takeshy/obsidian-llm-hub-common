@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { extractOntologyJSON, ontologyDocument, schemaFromJSON, validateOntology } from "onto-ts";
 import type { App, TFile } from "obsidian";
 
 vi.mock("obsidian", () => ({
@@ -21,7 +22,7 @@ import {
 import { loadBuiltinSkill, builtinFolderPath } from "./builtinSkills.js";
 
 const ontologyJson = readFileSync(new URL("./fixtures/shori-kubun.json", import.meta.url), "utf8");
-const ontologyMd = `---\ntype: Ontology\ntitle: 処理区分\n---\n\n# 処理区分\n\n\`\`\`json\n${ontologyJson}\n\`\`\`\n`;
+const ontologyMd = ontologyDocument(schemaFromJSON(ontologyJson));
 
 function makeApp(files: Record<string, string>): App {
   const entries = Object.keys(files).map(path => ({ path }));
@@ -99,6 +100,10 @@ describe("ontology tools", () => {
     expect(ok.warnings).toEqual([]);
     expect(ok.suggestedPath).toBe("Knowledge/tax/ontology.md");
     expect(ok.document).toMatch(/^---\ntype: Ontology\n/);
+    expect(ok.document).toContain("```jsonld");
+    expect(ok.document).toContain("owl:withRestrictions");
+    expect(ok.document).not.toContain("onto-schema/1");
+    expect(validateOntology(ok.document).ok).toBe(true);
     const bad = await executeOntologyTool(VALIDATE_ONTOLOGY_TOOL_NAME, {
       ontology: JSON.stringify({ format: "onto-schema/1", prefix: "x:", concepts: { A: { equivalentTo: [{ op: "less" }] } } }),
     }, ctx) as any;
@@ -149,7 +154,7 @@ describe("chat with multiple ontologies", () => {
     activeBundleIds: [],
     loadOntology: async () => null,
     loadSelectedFile: async (path: string) => ({
-      path, content: JSON.stringify({ format: "onto-schema/1", prefix: "https://example.org/#", ...files[path] }),
+      path, content: ontologyDocument(schemaFromJSON({ format: "onto-schema/1", prefix: "https://example.org/#", ...files[path] })),
     }),
   };
 
@@ -198,13 +203,13 @@ describe("chat with multiple ontologies", () => {
 
 describe("standalone ontologies", () => {
   const selected = { path: "業務/判定.md" } as TFile;
-  const other = { path: "Other.json" } as TFile;
-  const cachedRead = vi.fn(async (file: TFile) => file === selected ? ontologyMd : ontologyJson);
+  const other = { path: "Other.jsonld" } as TFile;
+  const cachedRead = vi.fn(async (file: TFile) => file === selected ? ontologyMd : extractOntologyJSON(ontologyMd)!);
   const vault = { cachedRead, getFileByPath: (path: string) => [selected, other].find(file => file.path === path) };
   const filesApp = { vault } as unknown as App;
   const context = createOkfOntologyToolContext(filesApp, null, [], "ja", [selected, other]);
 
-  it("describes and classifies both Markdown and JSON without an OKF root", async () => {
+  it("describes and classifies both Markdown and JSON-LD without an OKF root", async () => {
     for (const file of [selected, other]) {
       const args = { ontologyId: file.path, facts, individuals: ["pc"], concepts: ["ChushoTokureiOption"] };
       expect(await executeOntologyTool("describe_ontology", args, context)).toMatchObject({ ontology: file.path });
