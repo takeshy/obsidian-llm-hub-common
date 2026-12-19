@@ -6,6 +6,8 @@ import {
   SchemaJSONError,
   summarizeOntology,
   validateOntology,
+  type EvaluationResult,
+  type OntologySummary,
   type Schema,
 } from "onto-ts";
 import type { ToolDefinition } from "../core/provider.js";
@@ -16,7 +18,12 @@ export const DESCRIBE_ONTOLOGY_TOOL_NAME = "describe_ontology";
 export const VALIDATE_ONTOLOGY_TOOL_NAME = "validate_ontology";
 
 const FACTS_FORMAT =
-  'JSON object: {"individuals": {"<id>": {"types": ["Concept"], "notTypes": ["Concept"], "values": {"property": value or [values]}, "notValues": {...}, "closed": ["property"]}}, "same": [["a","b"]], "different": [["a","b"]]}. Object properties take the id of another individual. Dates are "YYYY-MM-DD".';
+  'JSON string. Start with {"individuals":{"i1":{"values":{}}}}. ' +
+  'Use ASCII IDs matching ^[A-Za-z0-9_][A-Za-z0-9_-]*$ everywhere, including references and optional top-level same/different arrays of ID pairs. ' +
+  'Use only concept and property names from this ontology. Put known properties under values (or notValues), with a scalar or array. ' +
+  'Object properties reference another individual by ID. Dates use YYYY-MM-DD. ' +
+  'Omit closed unless all links are known. It is an array of object property names only. Never close data properties. ' +
+  'types and notTypes are arrays of known facts. Never assert the conclusion being tested.';
 
 export const DESCRIBE_ONTOLOGY_TOOL: ToolDefinition = {
   name: DESCRIBE_ONTOLOGY_TOOL_NAME,
@@ -41,8 +48,8 @@ export const CLASSIFY_WITH_ONTOLOGY_TOOL: ToolDefinition = {
       bundleId: { type: "string", description: "For OKF only, use the active bundleId" },
       ontologyId: { type: "string", description: "For standalone ontologies only, copy a selected ontologyId exactly" },
       facts: { type: "string", description: FACTS_FORMAT },
-      individuals: { type: "array", items: { type: "string" }, description: "Individuals to report. Defaults to every individual in facts." },
-      concepts: { type: "array", items: { type: "string" }, description: "Concepts to report. Defaults to every concept." },
+      individuals: { type: "array", items: { type: "string" }, description: "Target IDs from facts.individuals. Keep related individuals in facts. Defaults to all IDs." },
+      concepts: { type: "array", items: { type: "string" }, description: "Concept names to test for the target IDs. Defaults to all concepts in this ontology." },
     },
     required: ["facts"],
   },
@@ -110,6 +117,26 @@ function strings(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every(v => typeof v === "string") && value.length > 0 ? value : undefined;
 }
 
+function allowedClosedProperties(properties: OntologySummary["properties"]): string[] {
+  return properties.filter(p => p.type === "object").map(p => p.name);
+}
+
+// Preserve the engine's errors. Dropping an unfamiliar property or assertion can change the verdict.
+function withFactGuidance(schema: Schema, result: EvaluationResult) {
+  if (result.status !== "invalid_facts") return result;
+  const { concepts, properties } = summarizeOntology(schema);
+  return {
+    ...result,
+    retry: {
+      instruction: "Fix the reported fields for this ontology only. Do not repeat unchanged input or invent missing facts.",
+      factsFormat: FACTS_FORMAT,
+      concepts: concepts.map(c => c.name),
+      properties: Object.fromEntries(properties.map(p => [p.name, p.type])),
+      allowedClosedProperties: allowedClosedProperties(properties),
+    },
+  };
+}
+
 async function loadSchema(ctx: OntologyToolContext, bundleId: unknown, ontologyId: unknown): Promise<{ schema: Schema; path: string } | { error: string; issues?: unknown }> {
   let doc;
   if (ontologyId != null) {
@@ -146,12 +173,12 @@ export async function executeOntologyTool(
     const bundleId = typeof args.bundleId === "string" ? args.bundleId : null;
     const suggestedPath = bundleId !== null && ctx.activeBundleIds.includes(bundleId) ? ctx.ontologyPath?.(bundleId) ?? null : null;
     const facts = parseFacts(args.facts);
-    const test = facts && typeof facts === "object" && "__error" in facts
+    const test: EvaluationResult | undefined = facts && typeof facts === "object" && "__error" in facts
       ? { status: "invalid_facts", issues: [{ path: "$", message: String(facts.__error) }] }
       : args.facts != null ? evaluateFacts(result.schema, facts, { evidence: false, lang }) : undefined;
     return {
       valid: true,
-      ...(test ? { test } : {}),
+      ...(test ? { test: withFactGuidance(result.schema, test) } : {}),
       warnings: result.lint,
       summary: summarizeOntology(result.schema, lang),
       document: ontologyDocument(JSON.parse(json)),
@@ -163,7 +190,11 @@ export async function executeOntologyTool(
     .catch(() => ({ error: "Cannot read the selected ontology. Check the file and select it again." }));
   if ("error" in loaded) return loaded;
   if (name === DESCRIBE_ONTOLOGY_TOOL_NAME) {
-    return { ontology: loaded.path, ...summarizeOntology(loaded.schema, lang), factsFormat: FACTS_FORMAT };
+    const summary = summarizeOntology(loaded.schema, lang);
+    return {
+      ontology: loaded.path, ...summary,
+      factsFormat: FACTS_FORMAT, allowedClosedProperties: allowedClosedProperties(summary.properties),
+    };
   }
   if (name === CLASSIFY_WITH_ONTOLOGY_TOOL_NAME) {
     const facts = parseFacts(args.facts);
@@ -180,7 +211,7 @@ export async function executeOntologyTool(
       ...(individuals ? { individuals } : {}),
       ...(concepts ? { concepts } : {}),
     });
-    return { ontology: loaded.path, ...result };
+    return { ontology: loaded.path, ...withFactGuidance(loaded.schema, result) };
   }
   return { error: `Unknown ontology tool: ${name}` };
 }

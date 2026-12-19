@@ -11,6 +11,7 @@ vi.mock("obsidian", () => ({
 
 import { discoverOkfBundles, standaloneOntologyPrompt, buildOkfSystemPrompt, createOkfOntologyToolContext, okfBundlesWithOntology, okfOntologyVaultPath } from "./okfLoader.js";
 import {
+  CLASSIFY_WITH_ONTOLOGY_TOOL,
   CLASSIFY_WITH_ONTOLOGY_TOOL_NAME,
   DESCRIBE_ONTOLOGY_TOOL_NAME,
   VALIDATE_ONTOLOGY_TOOL_NAME,
@@ -68,6 +69,10 @@ describe("ontology tools", () => {
     const result = await executeOntologyTool(DESCRIBE_ONTOLOGY_TOOL_NAME, { bundleId: "tax" }, ctx) as any;
     expect(result.properties).toContainEqual({ name: "acquired_on", type: "date", label: "取得日" });
     expect(result.factsFormat).toContain("individuals");
+    expect(result.factsFormat).toContain("^[A-Za-z0-9_][A-Za-z0-9_-]*$");
+    expect(result.factsFormat).toContain("object property names only");
+    expect(result.allowedClosedProperties).toEqual(["owner"]);
+    expect(CLASSIFY_WITH_ONTOLOGY_TOOL.parameters.properties.facts.description).toBe(result.factsFormat);
   });
 
   it("refuses inactive bundles and explains a missing ontology", async () => {
@@ -106,6 +111,7 @@ describe("ontology tools", () => {
     expect(await buildOkfSystemPrompt(app, "Knowledge", ["tax"])).not.toContain("classify_with_ontology");
     const prompt = await buildOkfSystemPrompt(app, "Knowledge", ["tax", "notes"], { ontologyTools: true });
     expect(prompt.match(/classify_with_ontology/g)).toHaveLength(1);
+    expect(prompt).toContain("separate facts");
     expect(okfOntologyVaultPath("/abs/okf", "tax")).toBeNull();
     expect(isOntologyToolName(VALIDATE_ONTOLOGY_TOOL_NAME)).toBe(true);
   });
@@ -114,6 +120,79 @@ describe("ontology tools", () => {
     const skill = loadBuiltinSkill(builtinFolderPath("okf-ontology"));
     expect(skill?.instructions).toContain("validate_ontology");
     expect(skill?.instructions).toContain("onto-schema/1");
+  });
+});
+
+describe("chat with multiple ontologies", () => {
+  const shipping = "01 送料無料.md";
+  const discount = "04 会員割引.md";
+  const total = { type: "integer", functional: true };
+  const files: Record<string, object> = {
+    [shipping]: { properties: { total }, concepts: {
+      FreeShipping: { equivalentTo: [{ op: "dataSome", property: "total", range: { gte: 5000 } }] },
+    } },
+    [discount]: {
+      properties: { total, buyer: { type: "object" }, active: { type: "boolean" }, purchases: { type: "integer" } },
+      concepts: {
+        Member: { equivalentTo: [
+          { op: "hasValue", property: "active", value: true },
+          { op: "dataSome", property: "purchases", range: { gte: 5 } },
+        ] },
+        DiscountOrder: { equivalentTo: [
+          { op: "some", property: "buyer", isA: "Member" },
+          { op: "dataSome", property: "total", range: { gte: 3000 } },
+        ] },
+      },
+    },
+  };
+  const ctx = {
+    activeBundleIds: [],
+    loadOntology: async () => null,
+    loadSelectedFile: async (path: string) => ({
+      path, content: JSON.stringify({ format: "onto-schema/1", prefix: "https://example.org/#", ...files[path] }),
+    }),
+  };
+
+  it("scopes the instructions and permitted relations to the selected schema", async () => {
+    const prompt = standaloneOntologyPrompt([{ path: shipping }, { path: discount }] as TFile[]);
+    expect(prompt).toContain("separate facts");
+    expect(prompt).toContain("ASCII");
+    expect(prompt).toContain("closed");
+    for (const [ontologyId, allowedClosedProperties] of [[shipping, []], [discount, ["buyer"]]]) {
+      await expect(executeOntologyTool("describe_ontology", { ontologyId }, ctx))
+        .resolves.toMatchObject({ allowedClosedProperties });
+    }
+  });
+
+  it.each([
+    [{ individuals: { アキ: {}, 注文: { values: { total: 4500 } } }, different: [["アキ", "注文"]] }, "$.individuals.アキ"],
+    [{ individuals: { order: { values: { total: 4500 }, closed: ["total"] } } }, "$.individuals.order.closed[0]"],
+    [{ individuals: { order: { types: ["DiscountOrder"], values: { buyer: "aki" } } } }, "$.individuals.order.values.buyer"],
+  ])("keeps validation errors and returns only the current vocabulary for %j", async (invalid, path) => {
+    const result = await executeOntologyTool("classify_with_ontology", { ontologyId: shipping, facts: JSON.stringify(invalid) }, ctx);
+    expect(result.status).toBe("invalid_facts");
+    expect(result.issues).toContainEqual(expect.objectContaining({ path }));
+    expect(result.retry).toEqual({
+      instruction: expect.any(String), factsFormat: expect.stringContaining("ASCII"),
+      concepts: ["FreeShipping"], properties: { total: "integer" }, allowedClosedProperties: [],
+    });
+  });
+
+  it("reports the requested order without asserting the conclusion or classifying the buyer as an order", async () => {
+    const check = (ontologyId: string, concept: string, individuals: object) =>
+      executeOntologyTool("classify_with_ontology", {
+        ontologyId, facts: JSON.stringify({ individuals }), individuals: ["order"], concepts: [concept],
+      }, ctx);
+    const order = { values: { total: 4500 } };
+    await expect(check(shipping, "FreeShipping", { order })).resolves.toMatchObject({
+      status: "ok", individuals: [{ individual: "order", concepts: [{ concept: "FreeShipping", status: "refuted" }] }],
+    });
+    await expect(check(discount, "DiscountOrder", {
+      aki: { values: { active: true, purchases: 5 } },
+      order: { values: { ...order.values, buyer: "aki" }, closed: ["buyer"] },
+    })).resolves.toMatchObject({
+      status: "ok", individuals: [{ individual: "order", concepts: [{ concept: "DiscountOrder", status: "entailed" }] }],
+    });
   });
 });
 
@@ -156,6 +235,12 @@ describe("standalone ontologies", () => {
     const ctx = createOkfOntologyToolContext(filesApp, null, []);
     const result = await executeOntologyTool("validate_ontology", { ontology: ontologyJson, facts: JSON.stringify(facts) }, ctx);
     expect(result).toMatchObject({ valid: true, test: { status: "ok" } });
+    const invalid = await executeOntologyTool("validate_ontology", {
+      ontology: ontologyJson, facts: JSON.stringify({ individuals: { pc: { closed: ["acquisition_cost"] } } }),
+    }, ctx);
+    expect(invalid).toMatchObject({
+      valid: true, test: { status: "invalid_facts", retry: { allowedClosedProperties: ["owner"] } },
+    });
     expect(loadBuiltinSkill(builtinFolderPath("ontology"))?.instructions).toContain("validate_ontology");
   });
 });

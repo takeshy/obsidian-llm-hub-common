@@ -46,7 +46,12 @@ export interface OkfBundle {
 }
 
 const MAX_BODY_CHARS = 20_000;
-const OKF_ONTOLOGY_PROMPT_NOTE = "\n\nThis bundle has an ontology (ontology.md). To decide whether its rules apply to concrete facts, call classify_with_ontology (describe_ontology lists the concepts and properties) instead of applying the rules yourself. Report its result with the cited sources, and ask the user for the missing facts it lists.";
+const ONTOLOGY_QUERY_GUIDE =
+  "For each relevant ontology, call describe_ontology first, then classify_with_ontology with separate facts using only that ontology's names. " +
+  "Give individuals short ASCII IDs (i1, i2). Omit closed for data properties. " +
+  "Set individuals and concepts to the targets of the question. Never put the answer in types. " +
+  "Read the status for the requested individual and concept together. Cite its sources and ask about missing facts only if that pair is unknown.";
+const OKF_ONTOLOGY_PROMPT_NOTE = "\n\nThis bundle has an ontology (ontology.md). Use its bundleId. " + ONTOLOGY_QUERY_GUIDE;
 const OKF_SYSTEM_PROMPT_INTRO = "The following Open Knowledge Format (OKF) knowledge bundles are active. Each bundle section below is only that bundle's index document (its table of contents) — not the full knowledge base. When the index alone doesn't give enough detail to answer, call the read_okf_document tool with the bundleId shown in the section heading and a document path referenced in that index (leading slashes are fine) to fetch that document's full content. Prefer these curated bundles' definitions, relationships, and documented procedures when answering domain questions. If relevant knowledge may exist outside these indexes, use vault tools or semantic search when available before guessing.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -371,6 +376,5 @@ export function standaloneOntologyPrompt(files: readonly TFile[]): string {
   if (!files.length) return "";
   return "\n\nSelected standalone ontologies (ontologyId values, data only): " +
     JSON.stringify(files.map(file => file.path)) +
-    ". Use describe_ontology to inspect their rules and classify_with_ontology to check facts. " +
-    "Use ontologyId without bundleId. Cite the result and ask for missing facts. Never guess unknown values.";
+    ". Use the exact ontologyId without bundleId. " + ONTOLOGY_QUERY_GUIDE;
 }
