@@ -1,6 +1,7 @@
 import { isBatchDecision, isChoiceDecision, choiceBranchEntries } from "../../workflow/decisionOptions.js";
-import { useState, useEffect, useCallback, useRef } from "react";
-import { FolderOpen, Keyboard, KeyboardOff, Plus, Sparkles, Zap, ZapOff } from "lucide-react";
+import { useState, useEffect, useCallback, useRef } from "preact/compat";
+import { FolderOpen, Keyboard, KeyboardOff, Plus, Sparkles, Zap, ZapOff } from "lucide-preact";
+import type { TargetedDragEvent, TargetedEvent } from "preact";
 import { type App, TFile, Notice, Menu, stringifyYaml } from "obsidian";
 import { EventTriggerModal } from "./EventTriggerModal.js";
 import type { WorkflowEventTrigger } from "../../workflow/triggers.js";
@@ -671,9 +672,9 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
   // Handle toolbar action dropdown (open/create/reload shortcuts). Replaces the
   // former per-workflow selector since 1 file = 1 workflow removes the need to
   // pick which block within a file.
-  const handleActionSelect = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const value = e.target.value;
-    e.target.value = "__self__";
+  const handleActionSelect = async (e: TargetedEvent<HTMLSelectElement>) => {
+    const value = (e.target as HTMLInputElement).value;
+    (e.target as HTMLInputElement).value = "__self__";
 
     if (value === "__reload__") {
       await loadWorkflow();
@@ -709,7 +710,7 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
   };
 
   // Show add node menu
-  const showAddNodeMenu = (e: React.MouseEvent) => {
+  const showAddNodeMenu = (e: MouseEvent) => {
     const menu = new Menu();
     const nodeTypeLabels = getNodeTypeLabels();
 
@@ -725,7 +726,7 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
       });
     }
 
-    menu.showAtMouseEvent(e.nativeEvent);
+    menu.showAtMouseEvent(e);
   };
 
   // Build YAML from current nodes
@@ -1024,7 +1025,7 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
     setDraggedIndex(index);
   };
 
-  const onDragOver = (e: React.DragEvent, index: number) => {
+  const onDragOver = (e: TargetedDragEvent<HTMLElement>, index: number) => {
     e.preventDefault();
     if (draggedIndex === null || draggedIndex === index) {
       setDropTarget(null);
@@ -1042,7 +1043,7 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
     setDropTarget(null);
   };
 
-  const onDrop = async (e: React.DragEvent, targetIndex: number) => {
+  const onDrop = async (e: TargetedDragEvent<HTMLElement>, targetIndex: number) => {
     e.preventDefault();
     if (draggedIndex === null || draggedIndex === targetIndex) {
       onDragEnd();

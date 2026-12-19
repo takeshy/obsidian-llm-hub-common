@@ -45,8 +45,9 @@ Two rules keep the three plugins from drifting apart again, and both are enforce
   allowlist only shrinks: a second test fails once an entry no longer appears, and new entries are
   never added to make a component pass.
 
-`react` and `lucide-react` are peer dependencies, so consumers bundle their own
-single React instance. The package ships compiled ESM and TypeScript declarations.
+`preact` and `lucide-preact` are peer dependencies, so consumers bundle their own
+single Preact instance. Components use `preact/compat`; JSX compiles with
+`jsxImportSource: "preact"`. The package ships compiled ESM and TypeScript declarations.
 
 ## Mobile
 

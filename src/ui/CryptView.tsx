@@ -1,6 +1,6 @@
 import { cls } from "../core/classPrefix.js";
 import { workflowHost } from "../workflow/host.js";
-import { createRoot, Root } from "react-dom/client";
+import { createRoot } from "preact/compat/client";
 import { TextFileView, WorkspaceLeaf, IconName, Notice } from "obsidian";
 import CryptEditor from "./CryptEditor.js";
 import type { PluginRuntime } from "../plugin/host.js";
@@ -15,7 +15,7 @@ export const CRYPT_VIEW_TYPE = "hub-crypt-view";
 
 export class CryptView extends TextFileView {
   plugin: PluginRuntime;
-  reactRoot: Root | null = null;
+  reactRoot: ReturnType<typeof createRoot> | null = null;
   private currentData: string = "";
 
   constructor(leaf: WorkspaceLeaf, plugin: PluginRuntime) {

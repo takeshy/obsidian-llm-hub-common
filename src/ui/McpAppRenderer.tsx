@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, useCallback } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type { TargetedPointerEvent } from "preact";
+import { useEffect, useRef, useState, useCallback } from "preact/compat";
+import type { CSSProperties } from "preact/compat";
 import type { McpAppResult, McpAppUiResource } from "../core/message.js";
 import type { McpServerConfig } from "../core/mcpTypes.js";
 import type { IMcpClient } from "../mcp/httpClient.js";
@@ -99,7 +100,7 @@ export function McpAppRenderer({
     });
   }, [expanded]);
 
-  const startPointer = (event: ReactPointerEvent<HTMLElement>, target: "drag" | "resize") => {
+  const startPointer = (event: TargetedPointerEvent<HTMLElement>, target: "drag" | "resize") => {
     if (!expanded || !appRef.current) return;
     if (target === "drag" && (event.target as Element).closest("button")) return;
     const rect = appRef.current.getBoundingClientRect();
@@ -110,7 +111,7 @@ export function McpAppRenderer({
     event.preventDefault();
   };
 
-  const moveDrag = (event: ReactPointerEvent<HTMLElement>) => {
+  const moveDrag = (event: TargetedPointerEvent<HTMLElement>) => {
     const start = dragStartRef.current;
     if (!start) return;
     const view = event.currentTarget.ownerDocument.defaultView ?? window;
@@ -119,7 +120,7 @@ export function McpAppRenderer({
     setFloatingFrame({ left, top, width: start.width, height: start.height });
   };
 
-  const moveResize = (event: ReactPointerEvent<HTMLElement>) => {
+  const moveResize = (event: TargetedPointerEvent<HTMLElement>) => {
     const start = resizeStartRef.current;
     if (!start) return;
     const view = event.currentTarget.ownerDocument.defaultView ?? window;
@@ -128,7 +129,7 @@ export function McpAppRenderer({
     setFloatingFrame({ left: start.left, top: start.top, width, height });
   };
 
-  const stopPointer = (event: ReactPointerEvent<HTMLElement>, target: "drag" | "resize") => {
+  const stopPointer = (event: TargetedPointerEvent<HTMLElement>, target: "drag" | "resize") => {
     if (target === "drag") dragStartRef.current = null;
     else resizeStartRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);

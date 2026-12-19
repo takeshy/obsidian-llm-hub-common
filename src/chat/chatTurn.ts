@@ -1,4 +1,4 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { Dispatch, MutableRefObject, SetStateAction } from "preact/compat";
 import type { Attachment, Message } from "../core/message.js";
 import { tracing } from "../core/tracingHooks.js";
 import type { CliSessionInfo } from "./chatUtils.js";

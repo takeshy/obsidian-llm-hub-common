@@ -1,8 +1,8 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import React from "react";
+import React from "preact/compat";
 // Types are not needed by this runtime hook test.
 // @ts-ignore
-import TestRenderer, { act } from "react-test-renderer";
+import TestRenderer, { act } from "../../test/preact-test-renderer.mjs";
 import { useChatHistories, type ChatHistoriesApi } from "./useChatHistories.js";
 import { parseMarkdownToMessages } from "./chatHistory.js";
 import type { ChatStorageHost } from "./chatStore.js";

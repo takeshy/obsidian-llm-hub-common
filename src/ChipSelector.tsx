@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { Plus, Search, X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "preact/compat";
+import { createPortal } from "preact/compat";
+import { Plus, Search, X } from "lucide-preact";
 import type { StyleProps } from "./types.js";
 import { t } from "./i18n/index.js";
 
@@ -118,7 +118,7 @@ export function ChipSelector({ classPrefix: p, ownerDocument, icon, addLabel, ch
               <Search size={12} />
               <input type="search" value={query} placeholder={t("chipSelector.filter")} aria-label={t("chipSelector.filter")}
                 // On mobile the keyboard would cover the list, so only desktop focuses it.
-                autoFocus={!ownerDocument.body.classList?.contains("is-mobile")} onChange={event => setQuery(event.target.value)} />
+                autoFocus={!ownerDocument.body.classList?.contains("is-mobile")} onChange={event => setQuery((event.target as HTMLInputElement).value)} />
             </label>}
           <button className={`${p}-skill-dropdown-close`} onClick={() => setShowDropdown(false)} title={t("common.close")} aria-label={t("common.close")}><X size={14} /></button>
         </div>

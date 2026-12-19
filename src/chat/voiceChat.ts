@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "preact/compat";
 import { getLocale, t } from "../i18n/index.js";
 
 // Re-exported so hosts can keep taking the voice settings from this module.
@@ -159,7 +159,7 @@ export function speechKeyForMessage(message: { timestamp?: number }): string {
 }
 
 export function useSpeakingMessageKey(): string | null {
-  return useSyncExternalStore(subscribeSpeaking, speakingMessageKey, speakingMessageKey);
+  return useSyncExternalStore(subscribeSpeaking, speakingMessageKey);
 }
 
 export function stopReadingAloud(): void {

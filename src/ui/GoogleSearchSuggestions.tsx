@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "preact/compat";
 import { t } from "../i18n/index.js";
 
 export function canRenderGoogleSearchSuggestions(): boolean {

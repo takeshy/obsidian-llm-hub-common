@@ -7,7 +7,7 @@
  * user leaving. Reopening the popup the moment a turn lands is what lets someone
  * speak again while the reply is still being read aloud.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "preact/compat";
 import { getNodeModule } from "../core/nodeModule.js";
 import { splitCommandLine } from "../mcp/commandLine.js";
 import { formatError } from "../core/error.js";

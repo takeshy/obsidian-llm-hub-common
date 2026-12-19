@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import React from "react";
-import TestRenderer, { act } from "react-test-renderer";
+import React from "preact/compat";
+import TestRenderer, { act } from "./preact-test-renderer.mjs";
 import { Welcome, MessageList } from "../dist/index.js";
 import { t, setLocale } from "../dist/i18n/index.js";
 

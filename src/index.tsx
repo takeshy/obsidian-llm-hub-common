@@ -1,8 +1,9 @@
+import type { TargetedEvent, TargetedMouseEvent } from "preact";
 import type { Attachment } from "./core/message.js";
 import type { App } from "obsidian";
 import { getOpenFileAfterApplyPreference, setOpenFileAfterApplyPreference, subscribeOpenFileAfterApply } from "./ui/preferences.js";
-import { useSyncExternalStore, Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode, type Ref, type TextareaHTMLAttributes, type MouseEvent } from "react";
-import { BookOpen, LayoutDashboard, Plus, Sparkles, Copy, Check, Send, StopCircle, Loader2, ChevronUp, ChevronDown, ChevronsUp, ChevronsDown, Database, Wrench, X, Paperclip, FileText, Maximize2, Minimize2, Volume2, Mic, GitBranch } from "lucide-react";
+import { useSyncExternalStore, Fragment, useEffect, useRef, useState, type ReactNode, type Ref, type TextareaHTMLAttributes } from "preact/compat";
+import { BookOpen, LayoutDashboard, Plus, Sparkles, Copy, Check, Send, StopCircle, Loader2, ChevronUp, ChevronDown, ChevronsUp, ChevronsDown, Database, Wrench, X, Paperclip, FileText, Maximize2, Minimize2, Volume2, Mic, GitBranch } from "lucide-preact";
 
 import { ComposerSelectionHighlight, SELECTION_TOKEN } from "./ui/ComposerSelectionHighlight.js";
 
@@ -207,8 +208,7 @@ export function Composer({ classPrefix: p, textareaRef, textarea, onSelectionHov
   return <div className={`${p}-composer${expanded ? ` ${p}-input-modal` : ""}`} role={expanded ? "dialog" : undefined} aria-modal={expanded ? "true" : undefined}>
     <div className={`${p}-composer-panel${expanded ? ` ${p}-input-modal-panel` : ""}`}>
     <textarea ref={textareaRef} className={`${p}-input${expanded ? ` ${p}-input-expanded` : ""}`} rows={expanded ? 12 : 3} {...textareaProps} onChange={event => {
-      const nativeEvent = event.nativeEvent as InputEvent;
-      if (voiceSubmit?.enabled && !nativeEvent.isComposing) {
+      if (voiceSubmit?.enabled && !(event as unknown as InputEvent).isComposing) {
         const result = resolveVoiceSubmitText(event.currentTarget.value, voiceSubmit.phrase);
         if (result) {
           voiceSubmit.onSubmit(result.text);
@@ -221,7 +221,7 @@ export function Composer({ classPrefix: p, textareaRef, textarea, onSelectionHov
         const target = event.currentTarget;
         const spoken = resolveConversationPaste(
           target.value,
-          event.clipboardData.getData("text/plain"),
+          event.clipboardData?.getData("text/plain") ?? "",
           target.selectionStart,
           target.selectionEnd,
         );
@@ -240,7 +240,7 @@ export function Composer({ classPrefix: p, textareaRef, textarea, onSelectionHov
         const target = event.currentTarget;
         const result = resolveVoiceSubmitPaste(
           target.value,
-          event.clipboardData.getData("text/plain"),
+          event.clipboardData?.getData("text/plain") ?? "",
           target.selectionStart,
           target.selectionEnd,
           voiceSubmit.phrase,
@@ -287,7 +287,7 @@ export function Autocomplete({ classPrefix: p, items, activeIndex, onSelect, onH
 }
 
 export interface HistoryEntry { id: string; title: string; dateLabel: string; encrypted?: boolean }
-export function HistoryList<H extends HistoryEntry>({ classPrefix: p, entries, currentId, emptyLabel, deleteLabel, onSelect, onDelete, renderExtra, lockIcon, deleteIcon = "×", panel = false }: StyleProps & { entries: readonly H[]; currentId: string | null; emptyLabel: string; deleteLabel: string; onSelect: (entry: H) => void; onDelete: (entry: H, event: MouseEvent<HTMLButtonElement>) => void; renderExtra?: (entry: H) => ReactNode; lockIcon?: ReactNode; deleteIcon?: ReactNode; panel?: boolean }) {
+export function HistoryList<H extends HistoryEntry>({ classPrefix: p, entries, currentId, emptyLabel, deleteLabel, onSelect, onDelete, renderExtra, lockIcon, deleteIcon = "×", panel = false }: StyleProps & { entries: readonly H[]; currentId: string | null; emptyLabel: string; deleteLabel: string; onSelect: (entry: H) => void; onDelete: (entry: H, event: TargetedMouseEvent<HTMLButtonElement>) => void; renderExtra?: (entry: H) => ReactNode; lockIcon?: ReactNode; deleteIcon?: ReactNode; panel?: boolean }) {
   return <div className={`${p}-history-${panel ? "panel" : "dropdown"}`}>
     {entries.length === 0 && <div className={`${p}-history-empty`}>{emptyLabel}</div>}
     {entries.map(entry => {
@@ -317,7 +317,7 @@ export interface ModelDropdownOption { value: string; label: string }
 /** The small select used beside the model picker for effort, variants and the like. */
 export function ModelDropdown({ classPrefix: p, value, options, onChange, title, disabled, className }: StyleProps & { value: string; options: readonly ModelDropdownOption[]; onChange: (value: string) => void; title: string; disabled?: boolean; className?: string }) {
   return <select className={[`${p}-model-dropdown`, className].filter(Boolean).join(" ")} value={value}
-    onChange={event => onChange(event.target.value)} disabled={disabled} title={title} aria-label={title}>
+    onChange={event => onChange((event.target as HTMLInputElement).value)} disabled={disabled} title={title} aria-label={title}>
     {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
   </select>;
 }
@@ -395,8 +395,8 @@ export function SearchSelector({ classPrefix: p, ownerDocument, labels, webSearc
       {webSearch && <>
         {option("web", labels.webSearch, <input type="checkbox" checked={webSearch.checked} disabled={webSearch.disabled}
           onChange={event => onChange({
-            webSearch: event.target.checked,
-            ragSetting: event.target.checked && !webSearch.combinable ? null : rag.selected,
+            webSearch: (event.target as HTMLInputElement).checked,
+            ragSetting: (event.target as HTMLInputElement).checked && !webSearch.combinable ? null : rag.selected,
           })} />, webSearch.disabled)}
         <div className={`${p}-search-selector-separator`} />
       </>}
@@ -409,7 +409,7 @@ export function SearchSelector({ classPrefix: p, ownerDocument, labels, webSearc
 }
 
 /** The hidden file input, the paperclip that opens it, and the row of accessory buttons beside it. */
-export function InputButtons({ classPrefix: p, attach, children }: StyleProps & { attach: { title: string; accept: string; inputRef: Ref<HTMLInputElement>; disabled?: boolean; onOpenPicker: () => void; onSelect: (event: ChangeEvent<HTMLInputElement>) => void }; children?: ReactNode }) {
+export function InputButtons({ classPrefix: p, attach, children }: StyleProps & { attach: { title: string; accept: string; inputRef: Ref<HTMLInputElement>; disabled?: boolean; onOpenPicker: () => void; onSelect: (event: TargetedEvent<HTMLInputElement>) => void }; children?: ReactNode }) {
   return <>
     <input ref={attach.inputRef} type="file" multiple accept={attach.accept} onChange={attach.onSelect} className={`${p}-hidden-input`} />
     <div className={`${p}-input-buttons`}>
@@ -433,7 +433,7 @@ export function HistoryLimit({ classPrefix: p, label, value, onChange, max = 99 
     <div className={`${p}-vault-tool-separator`} />
     <label className={`${p}-vault-tool-checkbox`}>
       <span>{label}</span>
-      <select value={value} onChange={event => onChange(Number(event.target.value))}>
+      <select value={value} onChange={event => onChange(Number((event.target as HTMLInputElement).value))}>
         {Array.from({ length: max + 1 }, (_, count) => <option key={count} value={count}>{count}</option>)}
       </select>
     </label>
@@ -454,7 +454,7 @@ export interface McpServerChoice { id: string; name: string; enabled: boolean; h
 
 export function McpServerToggles({ classPrefix: p, servers, onToggle, disabled }: StyleProps & { servers: readonly McpServerChoice[]; onToggle: (id: string, enabled: boolean) => void; disabled?: boolean }) {
   return <>{servers.map(server => <label key={server.id} className={[`${p}-mcp-server-item`, disabled && "is-disabled"].filter(Boolean).join(" ")} title={server.toolsTitle}>
-    <input type="checkbox" checked={!disabled && server.enabled} onChange={event => onToggle(server.id, event.target.checked)} disabled={disabled} />
+    <input type="checkbox" checked={!disabled && server.enabled} onChange={event => onToggle(server.id, (event.target as HTMLInputElement).checked)} disabled={disabled} />
     <span className={`${p}-mcp-server-name`}>{server.name}</span>
     {server.hint && <span className={`${p}-mcp-tool-hint`}>{server.hint}</span>}
   </label>)}</>;
@@ -599,7 +599,7 @@ export function VaultToolControl<T extends string>({
       {writeApproval && <VaultToolSection classPrefix={p} label={t("input.writeApproval")}>
         <label className={`${p}-vault-tool-speech-row`}>
           {t("input.autoApproveWrites")}
-          <input type="checkbox" checked={writeApproval.enabled} disabled={disabled} onChange={event => writeApproval.onToggle(event.target.checked)} />
+          <input type="checkbox" checked={writeApproval.enabled} disabled={disabled} onChange={event => writeApproval.onToggle((event.target as HTMLInputElement).checked)} />
         </label>
         {writeApproval.enabled && <div className={`${p}-vault-tool-speech-row`}>
           {t("input.writeTarget")}
@@ -609,21 +609,21 @@ export function VaultToolControl<T extends string>({
       </VaultToolSection>}
       {autoToolSelection && <label className={`${p}-vault-tool-speech-row`} title={autoToolSelection.description}>
         <span>{autoToolSelection.label}</span>
-        <input type="checkbox" checked={autoToolSelection.enabled} onChange={event => autoToolSelection.onChange(event.target.checked)} />
+        <input type="checkbox" checked={autoToolSelection.enabled} onChange={event => autoToolSelection.onChange((event.target as HTMLInputElement).checked)} />
       </label>}
       {autoReadAloud && <>
         <div className={`${p}-vault-tool-separator`} />
         <label className={`${p}-vault-tool-speech-row`}>
           <span>{autoReadAloud.label}</span>
           <input type="checkbox" checked={autoReadAloud.enabled}
-            onChange={event => autoReadAloud.onChange(event.target.checked)} />
+            onChange={event => autoReadAloud.onChange((event.target as HTMLInputElement).checked)} />
         </label>
         {autoReadAloud.enabled && autoReadAloud.rate && <label className={`${p}-vault-tool-speech-row`}>
           <span>{autoReadAloud.rate.label}</span>
           <input type="range" className={`${p}-vault-tool-rate`}
             min={autoReadAloud.rate.min} max={autoReadAloud.rate.max} step={autoReadAloud.rate.step}
             value={autoReadAloud.rate.value}
-            onChange={event => autoReadAloud.rate?.onChange(Number(event.target.value))} />
+            onChange={event => autoReadAloud.rate?.onChange(Number((event.target as HTMLInputElement).value))} />
           <span className={`${p}-vault-tool-rate-value`}>{`${autoReadAloud.rate.value.toFixed(1)}x`}</span>
         </label>}
       </>}
@@ -639,11 +639,11 @@ export function VaultToolControl<T extends string>({
 
 function OpenFileAfterApplyToggle({ app, classPrefix, disabled }: StyleProps & { app: App; disabled?: boolean }) {
   const read = () => getOpenFileAfterApplyPreference(app);
-  const checked = useSyncExternalStore(subscribeOpenFileAfterApply, read, read);
+  const checked = useSyncExternalStore(subscribeOpenFileAfterApply, read);
   return <label className={`${classPrefix}-vault-tool-speech-row`}>
     {t("message.openFileAfterApply")}
     <input type="checkbox" checked={checked} disabled={disabled}
-      onChange={event => setOpenFileAfterApplyPreference(app, event.target.checked)} />
+      onChange={event => setOpenFileAfterApplyPreference(app, (event.target as HTMLInputElement).checked)} />
   </label>;
 }
 

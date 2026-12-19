@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import React from "preact/compat";
+import { renderToStaticMarkup } from "preact-render-to-string";
 import { GoogleSearchSuggestions, GroundingAutoSaveNotice } from "../dist/ui/GoogleSearchSuggestions.js";
 
 test("Google display HTML remains intact in a full-width sandbox without script permissions", () => {
@@ -10,8 +10,8 @@ test("Google display HTML remains intact in a full-width sandbox without script 
   const rendered = renderToStaticMarkup(React.createElement(element, { html }));
   assert.match(rendered, /sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"/);
   assert.doesNotMatch(rendered, /allow-scripts/);
-  assert.match(rendered, /&lt;style&gt;.google\{color:#123456\}&lt;\/style&gt;/);
-  assert.match(rendered, /&lt;base target=&quot;_blank&quot;&gt;/);
+  assert.match(rendered, /&lt;style(&gt;|>).google\{color:#123456\}&lt;\/style(&gt;|>)/);
+  assert.match(rendered, /&lt;base target=&quot;_blank&quot;(&gt;|>)/);
 });
 test("the persistent notice has no dismiss control", () => {
   const rendered = renderToStaticMarkup(React.createElement(GroundingAutoSaveNotice));

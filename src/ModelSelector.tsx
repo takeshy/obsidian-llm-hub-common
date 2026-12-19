@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronDown, Search } from "lucide-react";
+import type { TargetedKeyboardEvent } from "preact";
+import { useEffect, useMemo, useRef, useState } from "preact/compat";
+import { Check, ChevronDown, Search } from "lucide-preact";
 
 export interface ModelOption { value: string; label: string; keywords?: string }
 export function filterModelOptions<T extends ModelOption>(models: readonly T[], query: string): T[] {
@@ -44,8 +45,8 @@ export function ModelSelector({ classPrefix: p, models, value, onChange, disable
   useEffect(() => { setSelectedIndex(0); }, [query]);
   useEffect(() => { (listRef.current?.children[selectedIndex] as HTMLElement | undefined)?.scrollIntoView({ block: "nearest" }); }, [selectedIndex]);
   const select = (model: ModelOption) => { if (disabled) return; onChange(model.value); setQuery(""); setOpen(false); };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+  const onKeyDown = (event: TargetedKeyboardEvent<HTMLInputElement>) => {
+    if (event.isComposing) return;
     if (event.key === "ArrowDown") { event.preventDefault(); setSelectedIndex(index => Math.max(0, Math.min(index + 1, filteredModels.length - 1))); }
     else if (event.key === "ArrowUp") { event.preventDefault(); setSelectedIndex(index => Math.max(index - 1, 0)); }
     else if (event.key === "Enter" && filteredModels[selectedIndex]) { event.preventDefault(); select(filteredModels[selectedIndex]); }
@@ -56,7 +57,7 @@ export function ModelSelector({ classPrefix: p, models, value, onChange, disable
       <span>{models.find(model => model.value === value)?.label ?? value}</span><ChevronDown size={11} aria-hidden="true" />
     </button>
     {open && !disabled && <div className={`${p}-model-picker-popover`}>
-      <div className={`${p}-model-picker-search`}><Search size={13} aria-hidden="true" /><input ref={inputRef} type="text" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={onKeyDown} placeholder={filterLabel} aria-label={filterLabel} /></div>
+      <div className={`${p}-model-picker-search`}><Search size={13} aria-hidden="true" /><input ref={inputRef} type="text" value={query} onChange={event => setQuery((event.target as HTMLInputElement).value)} onKeyDown={onKeyDown} placeholder={filterLabel} aria-label={filterLabel} /></div>
       <div className={`${p}-model-picker-list`} role="listbox" ref={listRef}>
         {filteredModels.length ? filteredModels.map((model, index) => <button type="button" key={model.value} className={`${p}-model-picker-option${index === selectedIndex ? " is-selected" : ""}`} onClick={() => select(model)} onMouseEnter={() => setSelectedIndex(index)} role="option" aria-selected={model.value === value} title={model.value}>
           <span>{model.label}</span>{model.value === value && <Check size={13} aria-hidden="true" />}

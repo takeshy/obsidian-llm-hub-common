@@ -1,8 +1,8 @@
 import { cls } from "../core/classPrefix.js";
 import type { PluginRuntime } from "../plugin/host.js";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "preact/compat";
 import { Notice, MarkdownRenderer, Component, Modal, App } from "obsidian";
-import { Edit2, Eye, Lock, Plus, Save, Unlock, X } from "lucide-react";
+import { Edit2, Eye, Lock, Plus, Save, Unlock, X } from "lucide-preact";
 import {
   decryptFileContent,
   unwrapEncryptedFile,
@@ -47,11 +47,11 @@ function CryptMetadataEditor({ description, rows, onDescriptionChange, onRowsCha
   const update = (index: number, patch: Partial<MetadataRow>) =>
     onRowsChange(rows.map((row, i) => i === index ? { ...row, ...patch } : row));
   return <div className={cls("crypt-metadata-editor")}>
-    <label><span>{t("crypt.description")}</span><input value={description} onChange={(e) => onDescriptionChange(e.target.value)} /></label>
+    <label><span>{t("crypt.description")}</span><input value={description} onChange={(e) => onDescriptionChange((e.target as HTMLInputElement).value)} /></label>
     <div className={cls("crypt-metadata-editor-heading")}><span>{t("crypt.metadata")}</span><button type="button" onClick={() => onRowsChange([...rows, { key: "", value: "" }])}><Plus size={13} /> {t("crypt.metadataAdd")}</button></div>
     <div className={cls("crypt-metadata-editor-rows")}>{rows.map((row, index) => <div key={index}>
-      <input placeholder={t("crypt.metadataKey")} value={row.key} onChange={(e) => update(index, { key: e.target.value.replace(/[=\n]/g, "") })} />
-      <input placeholder={t("crypt.metadataValue")} value={row.value} onChange={(e) => update(index, { value: e.target.value.replace(/\n/g, "") })} />
+      <input placeholder={t("crypt.metadataKey")} value={row.key} onChange={(e) => update(index, { key: (e.target as HTMLInputElement).value.replace(/[=\n]/g, "") })} />
+      <input placeholder={t("crypt.metadataValue")} value={row.value} onChange={(e) => update(index, { value: (e.target as HTMLInputElement).value.replace(/\n/g, "") })} />
       <button type="button" aria-label={t("crypt.remove")} onClick={() => onRowsChange(rows.length === 1 ? [{ key: "", value: "" }] : rows.filter((_, i) => i !== index))}><X size={14} /></button>
     </div>)}</div>
   </div>;
@@ -257,7 +257,7 @@ export default function CryptEditor({
             type="password"
             placeholder={t("crypt.passwordPlaceholder")}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => setPassword((e.target as HTMLInputElement).value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 void handlePasswordSubmit();
@@ -342,7 +342,7 @@ export default function CryptEditor({
         ) : (
           <div className={cls("crypt-edit-content")}>
             <CryptMetadataEditor description={description} rows={metadata} onDescriptionChange={setDescription} onRowsChange={setMetadata} />
-            <textarea className={cls("crypt-textarea")} value={editedContent} onChange={(e) => setEditedContent(e.target.value)} placeholder={t("crypt.editorPlaceholder")} />
+            <textarea className={cls("crypt-textarea")} value={editedContent} onChange={(e) => setEditedContent((e.target as HTMLInputElement).value)} placeholder={t("crypt.editorPlaceholder")} />
           </div>
         )}
       </div>

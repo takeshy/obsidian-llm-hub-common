@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import React, { useState, createRef } from "react";
-import TestRenderer, { act } from "react-test-renderer";
-import { renderToStaticMarkup } from "react-dom/server";
+import React, { useState, createRef } from "preact/compat";
+import TestRenderer, { act } from "./preact-test-renderer.mjs";
+import { renderToStaticMarkup } from "preact-render-to-string";
 import { useVoiceConversation, configureSpeechPopupRunner } from "../dist/chat/speechPopup.js";
 import { readAloud, stopReadingAloud, VOICE_CHAT_MARKER } from "../dist/chat/voiceChat.js";
 import { MessageList, MessageBubble, MessageContent, Composer, InputArea, CollapsedInput, HistoryList, Attachments, ModelSelector, filterModelOptions, VaultToolMenu, ChipSelector, VaultToolButton, McpServerToggles, EnabledMcpServers, InputButtons, SearchSelector, ModelDropdown, ModelRow, HistoryLimit, SourceBadges, ToolsUsed, SkillsUsed, VaultToolSection, ChatLayout, HeaderButton, SidebarWidthButton, SaveNoteButton, VaultToolControl, ReadAloudChip, VoiceConversationChip, ChipRow } from "../dist/index.js";
@@ -105,7 +105,7 @@ test("composer places the context toggle before send and keeps full collapse aft
 test("IME and keyboard events reach the host composer unchanged", () => {
   const seen = [];
   const tree = render(h(Composer, { ...baseComposer, textarea: { ...baseComposer.textarea, onKeyDown: event => seen.push(event) } }));
-  const event = { key: "Enter", nativeEvent: { isComposing: true } };
+  const event = { key: "Enter", isComposing: true };
   tree.root.findByType("textarea").props.onKeyDown(event);
   assert.equal(seen[0], event);
   act(() => tree.unmount());
@@ -130,14 +130,14 @@ test("composer submits a dictated phrase from paste or accessibility input", () 
 
   act(() => textarea.props.onChange({
     currentTarget: { value: "Aqua text SEND IT!" },
-    nativeEvent: { isComposing: false },
+    isComposing: false,
   }));
   assert.deepEqual(submitted, ["draft update,", "Aqua text"]);
   assert.deepEqual(changed, []);
 
   act(() => textarea.props.onChange({
     currentTarget: { value: "ordinary input" },
-    nativeEvent: { isComposing: false },
+    isComposing: false,
   }));
   assert.deepEqual(changed, ["ordinary input"]);
   act(() => tree.unmount());
@@ -431,7 +431,7 @@ test("copy is hidden during streaming, thinking stays open while generating", ()
   const content = h(MessageContent, { classPrefix: "llm-hub", contentRef: createRef(), thinking: "reasoning", thinkingLabel: "thinking", thinkingOpen: true });
   const html = renderToStaticMarkup(h(MessageBubble, { ...props, isStreaming: true }, content));
   assert.doesNotMatch(html, /copy-btn/);
-  assert.match(html, /<details[^>]*open=""/);
+  assert.match(html, /<details[^>]*\bopen\b/);
   assert.match(renderToStaticMarkup(h(MessageBubble, props, content)), /copy-btn/);
 });
 
@@ -469,9 +469,9 @@ test("model search supports labels and providers; composing Enter never selects"
   act(() => buttons(tree)[0].props.onClick());
   const input = tree.root.findByType("input");
   act(() => input.props.onChange({ target: { value: "Beta" } }));
-  act(() => input.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } }));
+  act(() => input.props.onKeyDown({ key: "Enter", isComposing: true }));
   assert.equal(selected.length, 0);
-  act(() => input.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false }, preventDefault() {} }));
+  act(() => input.props.onKeyDown({ key: "Enter", isComposing: false, preventDefault() {} }));
   assert.deepEqual(selected, ["b"]);
   assert.equal(tree.root.findAllByType("input").length, 0);
   act(() => tree.unmount());
@@ -778,7 +778,7 @@ test("chat shell composes its own class names and header buttons", () => {
     h(SaveNoteButton, { classPrefix: "llm-hub", state: "saving", title: "saving", onClick() {} }))));
   assert.equal(tree.toJSON().props.className, "llm-hub-chat");
   assert.equal(buttons(tree)[0].props.disabled, true);
-  assert.equal(tree.root.findAll(node => node.props.className === "llm-hub-spin").length, 1);
+  assert.equal(tree.root.findAll(node => node.type === "svg" && node.props.className === "llm-hub-spin").length, 1);
   act(() => tree.unmount());
 });
 

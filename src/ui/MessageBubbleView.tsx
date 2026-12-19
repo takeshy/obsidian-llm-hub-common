@@ -9,9 +9,9 @@ import {
   ToolsUsed,
   SkillsUsed,
 } from "../index.js";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "preact/compat";
 import { type App, MarkdownRenderer, MarkdownView, Component, Notice, Platform } from "obsidian";
-import { Copy, CheckCircle, XCircle, Download, Eye } from "lucide-react";
+import { Copy, CheckCircle, XCircle, Download, Eye } from "lucide-preact";
 import type { Message, ToolCall, ToolResult, RagCitation } from "../core/message.js";
 import { HTMLPreviewModal, extractHtmlFromCodeBlock } from "./HTMLPreviewModal.js";
 import McpAppRenderer from "./McpAppRenderer.js";

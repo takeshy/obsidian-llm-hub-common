@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import type { MutableRefObject } from "preact/compat";
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "preact/compat";
 import type { Attachment, Message } from "../core/message.js";
 import type { CliSessionInfo } from "./chatUtils.js";
 import { generateChatId } from "./chatId.js";
@@ -50,9 +51,9 @@ export interface ChatStreamSessionsApi {
   streamingThinking: string;
   setStreamingThinking: Dispatch<SetStateAction<string>>;
   /** The foreground stream's AbortController, if one is running. */
-  abortControllerRef: React.MutableRefObject<AbortController | null>;
+  abortControllerRef: MutableRefObject<AbortController | null>;
   /** Bumped whenever the UI moves to another chat; a stream compares against its own copy. */
-  activeSessionIdRef: React.MutableRefObject<number>;
+  activeSessionIdRef: MutableRefObject<number>;
   /** Call once at the top of a send, before anything awaits. */
   createStreamSession: () => StreamSession;
   /** Leaves the running stream to finish in the background and frees the UI. */

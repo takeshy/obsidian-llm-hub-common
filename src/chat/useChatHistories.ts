@@ -1,5 +1,5 @@
 import { GroundingChatPolicies, type ChatSession } from "./groundingPolicy.js";
-import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "preact/compat";
 import { Notice } from "obsidian";
 import { formatError } from "../core/error.js";
 import { t } from "../i18n/index.js";

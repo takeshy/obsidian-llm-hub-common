@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef } from "preact/compat";
 
 /**
  * Save the skill selection whenever it changes - but not the value it started

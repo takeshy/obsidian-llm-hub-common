@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import React, { useState } from "react";
-import TestRenderer, { act } from "react-test-renderer";
+import React, { useState } from "preact/compat";
+import TestRenderer, { act } from "./preact-test-renderer.mjs";
 import { useChatStreamSessions } from "../dist/chat/useChatStreamSessions.js";
 
 const h = React.createElement;

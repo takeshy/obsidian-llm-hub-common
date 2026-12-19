@@ -1,5 +1,5 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "preact/compat";
+import { renderToStaticMarkup } from "preact-render-to-string";
 import { afterEach, describe, expect, it } from "vitest";
 import { configureClassPrefix } from "../core/classPrefix.js";
 import { setLocale } from "../i18n/index.js";
