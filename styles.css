@@ -6633,6 +6633,17 @@ button.chat-ui-fork-btn {
   font-size: var(--font-ui-smaller);
 }
 .ontology-graph { gap: 0; }
+.ontology-graph .ontology-comment {
+  white-space: pre-wrap;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  margin-block: var(--size-4-1);
+}
+.ontology-comment-editor {
+  display: grid;
+  gap: var(--size-4-2);
+  font-size: var(--font-ui-small);
+}
 .ontology-graph summary strong { color: var(--text-accent); }
 .ontology-graph summary small { margin-inline-start: var(--size-4-2); }
 .ontology-graph ul {

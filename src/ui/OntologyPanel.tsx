@@ -6,6 +6,7 @@ import {
   type OntologyCheck, type SchemaJSONIssue,
 } from "onto-ts";
 import { OntologyGraph } from "./OntologyGraph.js";
+import { OntologyComments } from "./OntologyComments.js";
 import { t, getLocale } from "../i18n/index.js";
 import type { ToolCall, ToolResult } from "../core/message.js";
 
@@ -158,6 +159,7 @@ function Panel({ chat, file, content, test, close }: PanelProps) {
         <Issues items={checked.lint} />
         {graph && <details open><summary>{t("ontology.graph")} ({checked.summary.concepts.length})</summary>
           <OntologyGraph model={graph} />
+          <OntologyComments key={raw} model={graph} raw={raw} vault={chat.app.vault} file={file} onChange={setRaw} />
         </details>}
         <details open={test || !file}>
           <summary>{t("ontology.test")}</summary>

@@ -153,6 +153,38 @@ describe("ontology UI", () => {
     expect(document.querySelector(".ontology-graph")?.textContent).toContain("送料無料");
   });
 
+  it("saves only comments, keeps local test edits out of the note and rejects concurrent rule changes", async () => {
+    const chat = mockChat();
+    let content = shipping;
+    chat.app.vault.process = vi.fn(async (_file: TFile, fn: (text: string) => string) => {
+      content = fn(content);
+      return content;
+    });
+    act(() => showOntology(chat, content, note, true));
+    const facts = document.querySelector("textarea")!;
+    type(facts, facts.value.replace("4999", "4800"));
+    act(() => press("コメントを編集"));
+    const fields = document.querySelectorAll<HTMLTextAreaElement>(".ontology-comment-editor textarea");
+    type(fields[0], "対象はサンプル\n$&");
+    type(fields[1], "送料は除外");
+    await act(async () => press("コメントを保存"));
+    expect([...document.querySelectorAll(".ontology-comment")].map(p => p.textContent)).toEqual(["対象はサンプル\n$&", "送料は除外"]);
+    expect(content.match(/"rdfs:comment"/g)).toHaveLength(2);
+    expect(extractOntologyFacts(content)).toBe(extractOntologyFacts(shipping));
+    expect(facts.value).toContain("4800");
+    act(() => press("コメントを編集"));
+    type(document.querySelector(".ontology-comment-editor textarea")!, "");
+    await act(async () => press("コメントを保存"));
+    expect(content.match(/"rdfs:comment"/g)).toHaveLength(1);
+    act(() => press("コメントを編集"));
+    type(document.querySelector(".ontology-comment-editor textarea")!, "追記");
+    content = content.replace("5000", "7000");
+    await act(async () => press("コメントを保存"));
+    expect(document.body.textContent).toContain("定義が変更されました");
+    expect(content).toContain("7000");
+    expect(content).not.toContain("追記");
+  });
+
   it("renders explanations and missing facts from a local model's serialized result", () => {
     const result = { ontology: note.path, status: "ok", individuals: [{
       individual: "item", values: {}, concepts: [{ concept: "Item", status: "unknown", explanation: "Check price", citations: [], missing: [{ message: "price" }] }],

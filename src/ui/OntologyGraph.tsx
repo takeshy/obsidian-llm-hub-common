@@ -42,6 +42,7 @@ export function OntologyGraph({ model }: { model: SchemaJSON }) {
   }
 
   return <div className="ontology-graph">
+    {model.comment && <p className="ontology-comment">{model.comment}</p>}
     {!compact && <select value={active} aria-label={t("ontology.graph")} onChange={e => setFocus(e.currentTarget.value)}>
       <option value="">{t("ontology.all")}</option>
       {names.map(name => <option key={name} value={name}>{label(name)}</option>)}
@@ -52,6 +53,7 @@ export function OntologyGraph({ model }: { model: SchemaJSON }) {
       const parents = (concept.subClassOf ?? []).map(p => typeof p === "object" && "parent" in p ? p.parent : p);
       return <details key={name} open={compact || active === name}>
         <summary><strong>{label(name)}</strong>{concept.label && <small>{name}</small>}</summary>
+        {concept.comment && <p className="ontology-comment">{concept.comment}</p>}
         {concept.definition && <p>{concept.definition}</p>}
         {!!definition.length && <>
           <div className="ontology-connector">{t(definition.length > 1 ? "ontology.intersection" : "ontology.conditions")}</div>
