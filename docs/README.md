@@ -3,7 +3,7 @@
 Shared Preact chat UI, workflow engine, hybrid retrieval, OKF ontology tools, and core services for `obsidian-gemini-helper`, `obsidian-llm-hub`, and `obsidian-local-llm-hub`.  
 The visual baseline is **Local LLM Hub**. This is an npm library bundled directly into each consumer plugin — there is no separate Obsidian plugin or runtime plugin discovery.
 
-> **Quick Links**: [Ontology Guide (with screenshots)](guides/ontology.md) · [Integration Manual](MANUAL.md) · [Public API Reference](API.md)
+> **Quick Links**: [Ontology Guide (with screenshots)](guides/ontology.md)
 
 ![Shared Chat UI rendered in LLM Hub](images/en/chat-ui.png)
 
@@ -138,8 +138,6 @@ npm pack
 ```
 
 ## Guides
-
-New to `obsidian-llm-hub-common`? Start with the [Integration Manual](MANUAL.md), or look up specific exports in the [Public API Reference](API.md).
 
 | Goal | Guide |
 | --- | --- |

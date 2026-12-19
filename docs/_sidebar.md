@@ -1,6 +1,4 @@
 - [Getting Started](/)
-- [Integration Manual](/MANUAL.md)
-- [Public API Reference](/API.md)
 - Guides
   - [Ontology Guide (Rules, Diagrams & Testing)](/guides/ontology.md)
   - [Chat UI, Styles & Markup Guard](/guides/chat-ui.md)
