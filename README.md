@@ -5,6 +5,9 @@ Chat UI, workflow execution and core services shared by `obsidian-gemini-helper`
 library bundled into each plugin, with no separate Obsidian plugin or runtime
 plugin discovery.
 
+- **Documentation**: [English](https://takeshy.github.io/obsidian-llm-hub-common/#/) · [日本語](https://takeshy.github.io/obsidian-llm-hub-common/#/ja/)
+- **Ontology Guide**: [English](https://takeshy.github.io/obsidian-llm-hub-common/#/guides/ontology) · [日本語](https://takeshy.github.io/obsidian-llm-hub-common/#/ja/guides/ontology)
+
 ## Ownership
 
 Every piece of chat UI belongs here. If the shared stylesheet styles it, this library renders it:

@@ -3,6 +3,8 @@
 `obsidian-gemini-helper`、`obsidian-llm-hub`、`obsidian-local-llm-hub` の 3 つの Obsidian AI プラグインで共有される Preact チャット UI・ワークフローエンジン・ハイブリッド検索・OKF オントロジーツール・コアサービスを提供する npm ライブラリです。  
 ビジュアルの基準は **Local LLM Hub** です。各プラグインにバンドルして利用するため、独立した Obsidian プラグインや実行時プラグイン検出は必要ありません。
 
+> **クイックリンク**: [オントロジーの使い方（キャプチャ付き）](/ja/guides/ontology.md) · [導入マニュアル](/ja/MANUAL.md) · [公開 API 一覧](/ja/API.md)
+
 ![LLM Hub で描画された共通チャット UI](../images/chat-ui.png)
 
 ## 主な機能
