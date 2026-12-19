@@ -2,6 +2,10 @@
 
 Every piece of chat UI styled by the shared stylesheet is rendered by `obsidian-llm-hub-common`. Hosts supply state, callbacks, and localized text props, keeping their `ChatView` focused on Obsidian integration.
 
+![LLM Hub chat view built with obsidian-llm-hub-common](../images/chat-ui.png)
+
+*Example in **LLM Hub**: header action buttons (`SidebarWidthButton`, `SaveNoteButton`, `HeaderButton`), `Welcome` cards with a file-aware skill suggestion (`fileSkill`), `InputArea` / `Composer`, `VaultToolControl`, `ModelSelector`, `SearchSelector`, and `KnowledgeSelector` ontology chips.*
+
 ## Composing a Chat View
 
 All components require `classPrefix` (matching the prefix passed to `buildChatStyles`).

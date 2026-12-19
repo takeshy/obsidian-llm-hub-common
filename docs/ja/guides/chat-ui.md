@@ -2,6 +2,10 @@
 
 共通スタイルシートでスタイリングされるチャット UI はすべて `obsidian-llm-hub-common` 側で描画します。ホストプラグインは状態・コールバック・翻訳済みテキストを props として渡すだけで済み、`ChatView` を Obsidian 統合に集中させられます。
 
+![obsidian-llm-hub-common で構築された LLM Hub チャット画面](../../images/chat-ui.png)
+
+*LLM Hub での描画例：ヘッダーボタン群（`SidebarWidthButton`, `SaveNoteButton`, `HeaderButton`）、ファイル連動スキル提案（`fileSkill`）を含む `Welcome` カード、`InputArea` / `Composer`、`VaultToolControl`、`ModelSelector`、`SearchSelector`、`KnowledgeSelector` のオントロジーチップ。*
+
 ## チャットビューの組み立て
 
 すべての UI コンポーネントは `buildChatStyles` に渡したプレフィックスと一致する `classPrefix` を受け取ります。
