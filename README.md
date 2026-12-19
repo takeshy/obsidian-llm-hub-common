@@ -72,10 +72,9 @@ needed before release.
 
 ## Consumer packages
 
-The ontology tools bundle `onto-ts` 0.2.3 (commit `3ced664`) for ontology and
-class comments. The current dependency is a local archive in `vendor/`.
-Once published, pin the same version with `npm install --save-exact onto-ts@0.2.3`.
-Keep `onto-ts` in `bundleDependencies` so the consumer archive includes the runtime and its license. AI drafts use compact
+The ontology tools use `onto-ts` 0.2.3 from npm. Pin updates with
+`npm install --save-exact onto-ts@<version>` and keep `onto-ts` in
+`bundleDependencies` so the consumer archive includes the runtime and its license. AI drafts use compact
 JSON. The saved Markdown contains one OWL graph in a `jsonld` block. Standalone
 JSON-LD files can also be selected directly.
 
