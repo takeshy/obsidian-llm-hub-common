@@ -1,0 +1,11 @@
+- [はじめに](/ja/)
+- [導入マニュアル](/ja/MANUAL.md)
+- [公開 API 一覧](/ja/API.md)
+- 目的別ガイド
+  - [チャット UI・スタイル・マークアップ検査](/ja/guides/chat-ui.md)
+  - [Core ランナー・プロバイダー・音声チャット](/ja/guides/core-and-chat.md)
+  - [ハイブリッド検索・Web 検索・Grounding](/ja/guides/search-and-rag.md)
+  - [ワークフロー・モーダル](/ja/guides/workflows.md)
+  - [スキル・OKF・オントロジー](/ja/guides/skills-and-ontologies.md)
+  - [Vault・MCP・プラグイン・設定](/ja/guides/vault-and-settings.md)
+  - [パッケージ配布・開発とテスト](/ja/guides/development.md)

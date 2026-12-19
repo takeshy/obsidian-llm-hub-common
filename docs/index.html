@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>obsidian-llm-hub-common Documentation</title>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="description" content="obsidian-llm-hub-common — Shared Preact chat UI, workflow engine, hybrid retrieval, OKF ontology tools, and core services for Obsidian AI plugins">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify@4/lib/themes/vue.css">
+  <style>
+    :root {
+      --theme-color: #2f6f4e;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+      line-height: 1.75;
+    }
+    .markdown-section {
+      max-width: 860px;
+    }
+    .markdown-section code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .markdown-section pre > code {
+      font-size: 0.88rem;
+      line-height: 1.6;
+    }
+    .markdown-section table {
+      display: table;
+      width: 100%;
+    }
+    .sidebar-nav > ul > li > a {
+      font-weight: 600;
+    }
+    .app-nav {
+      margin-right: 90px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">Loading...</div>
+  <script>
+    window.$docsify = {
+      name: 'obsidian-llm-hub-common',
+      nameLink: {
+        '/ja/': '#/ja/',
+        '/': '#/'
+      },
+      repo: 'https://github.com/takeshy/obsidian-llm-hub-common',
+      homepage: 'README.md',
+      loadSidebar: true,
+      loadNavbar: true,
+      alias: {
+        '/ja/.*/_sidebar.md': '/ja/_sidebar.md',
+        '/.*/_sidebar.md': '/_sidebar.md',
+        '/.*/_navbar.md': '/_navbar.md'
+      },
+      subMaxLevel: 3,
+      auto2top: true,
+      fallbackLanguages: ['ja'],
+      search: {
+        placeholder: {
+          '/ja/': 'キーワードで検索...',
+          '/': 'Search...'
+        },
+        noData: {
+          '/ja/': '見つかりませんでした',
+          '/': 'No results'
+        },
+        depth: 3
+      },
+      copyCode: {
+        buttonText: {
+          '/ja/': 'コピー',
+          '/': 'Copy'
+        },
+        errorText: {
+          '/ja/': '失敗',
+          '/': 'Error'
+        },
+        successText: {
+          '/ja/': 'コピー済み',
+          '/': 'Copied'
+        }
+      },
+      // Render ```mermaid code blocks as diagrams
+      markdown: {
+        renderer: {
+          code: function (code, lang) {
+            if (lang === 'mermaid') {
+              var escaped = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+              return '<div class="mermaid">' + escaped + '</div>';
+            }
+            return this.origin.code.apply(this, arguments);
+          }
+        }
+      },
+      plugins: [
+        function (hook, vm) {
+          hook.doneEach(function () {
+            if (window.mermaid) {
+              window.mermaid.run({ querySelector: '.markdown-section .mermaid' });
+            }
+            // Keep the equivalent page path when switching languages in the navbar
+            var rawPath = vm.route.path || '/';
+            var isJa = rawPath === '/ja' || rawPath.indexOf('/ja/') === 0;
+            document.documentElement.lang = isJa ? 'ja' : 'en';
+            var basePath = isJa ? (rawPath.replace(/^\/ja/, '') || '/') : rawPath;
+            var enHash = '#' + basePath;
+            var jaHash = '#/ja' + (basePath === '/' ? '/' : basePath);
+            var links = document.querySelectorAll('.app-nav a');
+            links.forEach(function (a) {
+              var text = (a.textContent || '').trim();
+              if (text === 'English') {
+                a.setAttribute('href', enHash);
+                a.classList.toggle('active', !isJa);
+              } else if (text === '日本語') {
+                a.setAttribute('href', jaHash);
+                a.classList.toggle('active', isJa);
+              }
+            });
+          });
+        }
+      ]
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+  <script>
+    mermaid.initialize({ startOnLoad: false });
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/docsify@4/lib/docsify.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docsify@4/lib/plugins/search.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docsify-copy-code@2/dist/docsify-copy-code.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-typescript.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-jsx.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-tsx.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-css.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1/components/prism-yaml.min.js"></script>
+</body>
+</html>

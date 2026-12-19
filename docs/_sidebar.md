@@ -1,0 +1,11 @@
+- [Getting Started](/)
+- [Integration Manual](/MANUAL.md)
+- [Public API Reference](/API.md)
+- Guides
+  - [Chat UI, Styles & Markup Guard](/guides/chat-ui.md)
+  - [Core Runners, Providers & Voice](/guides/core-and-chat.md)
+  - [Hybrid Retrieval & Web Search](/guides/search-and-rag.md)
+  - [Workflows & Modals](/guides/workflows.md)
+  - [Skills, OKF & Ontologies](/guides/skills-and-ontologies.md)
+  - [Vault, MCP, Plugin & Settings](/guides/vault-and-settings.md)
+  - [Packaging, Consumers & Development](/guides/development.md)
