@@ -141,7 +141,7 @@
   },
   "dependencies": {
     "diff": "^8.0.4",
-    "onto-ts": "file:../onto-ts",
+    "onto-ts": "^0.1.0",
     "pdf-lib": "^1.17.1"
   },
   "overrides": {
