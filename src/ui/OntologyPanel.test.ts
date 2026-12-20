@@ -2,10 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
-import { extractOntologyFacts, extractOntologyTests, ontologyDocument, schemaFromJSON, validateOntology } from "onto-ts";
+import { compileDecisionTable, extractOntologyJSON, extractOntologyFacts, extractOntologyTests, ontologyDocument, schemaFromJSON, validateOntology } from "onto-ts";
 import { type App, type TFile } from "obsidian";
 import { discoverOntologies, KnowledgeSelector, registerOntologyCommands } from "./KnowledgeSelector.js";
 import { OntologyCards, OntologyContext, showOntology, type OntologyChat } from "./OntologyPanel.js";
+import { ontologyTarget, updatedDocument } from "./ontologyUpdate.js";
+import { OntologyDiff, reviewRevision } from "./OntologyDiff.js";
 import { setLocale } from "../i18n/index.js";
 
 vi.mock("obsidian", () => ({
@@ -138,6 +140,206 @@ describe("ontology UI", () => {
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
+  it("tries a form locally, restores just the saved answers and adds a separate test on request", () => {
+    const chat = mockChat();
+    const store = new Map<string, unknown>();
+    chat.app.loadLocalStorage = key => store.get(key);
+    chat.app.saveLocalStorage = (key, value) => { if (value == null) store.delete(key); else store.set(key, value); };
+    act(() => showOntology(chat, shipping, note, true));
+    const click = (name: string) => act(() => press(name));
+    const input = () => document.querySelector<HTMLInputElement>(".onto-form input")!;
+    const fill = (value: string) => act(() => {
+      const el = input();
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    click("フォームで試す");
+    expect(input().value).toBe("");
+    fill("4900");
+    expect(document.querySelector(".onto-form-refuted")).toBeTruthy();
+    fill("5100");
+    expect(document.querySelector(".onto-form-entailed")).toBeTruthy();
+    expect(store.size).toBe(0);
+    click("元に戻す");
+    expect(input().value).toBe("4900");
+    click("やり直す");
+    click("回答を端末に保存");
+    expect(JSON.stringify([...store.values()])).not.toContain("4900");
+    fill("4200");
+    click("回答を復元");
+    expect(input().value).toBe("5100");
+    click("保存した回答を削除");
+    expect(store.size).toBe(0);
+    expect(document.querySelector(".ontology-diff")).toBeNull();
+    click("テストに追加");
+    const data = JSON.parse(document.querySelector<HTMLTextAreaElement>(".ontology-workspace textarea")!.value);
+    expect(data).toHaveLength(2);
+    expect(data[0]).toEqual(tests);
+    const id = Object.keys(data[1].individuals)[0];
+    expect(data[1].individuals[id].values.total).toBe(5100);
+    expect(data[1].expected[id].Free).toBe("entailed");
+    expect(chat.app.vault.create).not.toHaveBeenCalled();
+    click("フォームで試す");
+    expect(input().value).toBe("5100");
+  });
+
+  it("creates the first test from a blank form", () => {
+    const chat = mockChat();
+    const plain = shipping.slice(0, shipping.lastIndexOf("```json\n"));
+    act(() => showOntology(chat, plain, note, true));
+    act(() => press("フォームで試す"));
+    act(() => press("テストに追加"));
+    const cases = JSON.parse(document.querySelector<HTMLTextAreaElement>(".ontology-workspace textarea")!.value);
+    expect(Object.values(cases.expected)).toEqual([{ Free: "unknown" }]);
+    expect(chat.app.vault.create).not.toHaveBeenCalled();
+  });
+
+  it("keeps the test separate from standalone JSON-LD and rejects a snapshot from a different definition", () => {
+    const chat = mockChat();
+    const snapshot = { format: "onto/session/1", fingerprint: "other", history: [{ total: 20 }] };
+    chat.app.loadLocalStorage = () => snapshot;
+    act(() => showOntology(chat, shipping, note, true));
+    act(() => press("フォームで試す"));
+    act(() => press("回答を復元"));
+    expect(document.querySelector(".onto-form-error")).toBeTruthy();
+    expect(document.querySelector<HTMLInputElement>(".onto-form input")?.value).toBe("");
+    document.body.replaceChildren();
+    act(() => showOntology(chat, extractOntologyJSON(shipping)!, makeFile("test.jsonld"), true));
+    act(() => press("フォームで試す"));
+    expect(document.querySelector(".onto-form")?.textContent).toContain("テスト用 JSON をコピー");
+    expect(document.querySelector(".onto-form")?.textContent).not.toContain("テストに追加");
+  });
+
+  it("blocks invalid shares, protects the last snapshot and rejects old out-of-range data", () => {
+    const chat = mockChat();
+    let saved: any;
+    chat.app.loadLocalStorage = () => saved;
+    chat.app.saveLocalStorage = (_, value) => { saved = JSON.parse(JSON.stringify(value)); };
+    const doc = ontologyDocument(schemaFromJSON({
+      format: "onto-schema/1", prefix: "https://github.com/takeshy/jp-tax-okf#",
+      properties: { business_share_bp: { type: "integer", functional: true } },
+      concepts: { Major: { equivalentTo: [{ op: "dataSome", property: "business_share_bp", range: { gt: 5000 } }] } },
+    }));
+    act(() => showOntology(chat, doc, note, true));
+    act(() => press("フォームで試す"));
+    const button = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>(".onto-form button"))
+      .find(b => b.textContent === label)!;
+    const input = () => document.querySelector<HTMLInputElement>(".onto-form input")!;
+    const fill = (value: string) => act(() => {
+      const el = input();
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    fill("50.11");
+    act(() => press("回答を端末に保存"));
+    expect(saved.history).toEqual([{ business_share_bp: 5011 }]);
+    for (const bad of ["150", "-1", "50.123"]) {
+      fill(bad);
+      expect(input().getAttribute("aria-invalid")).toBe("true");
+      for (const name of ["回答を端末に保存", "判定レポートを Markdown でコピー", "テストに追加"]) {
+        expect(button(name).disabled).toBe(true);
+        act(() => button(name).click());
+      }
+      expect(saved.history).toEqual([{ business_share_bp: 5011 }]);
+      expect(document.querySelector(".onto-form-entailed")).toBeNull();
+    }
+    act(() => press("回答を復元"));
+    expect(input().value).toBe("50.11");
+    saved.history[0].business_share_bp = 15000;
+    act(() => press("回答を復元"));
+    expect(input().value).toBe("50.11");
+    expect(document.querySelector(".onto-form-error")?.textContent).toContain("0～100%");
+    fill("0");
+    expect(button("テストに追加").disabled).toBe(false);
+    fill("100");
+    act(() => press("テストに追加"));
+    const data = JSON.parse(document.querySelector<HTMLTextAreaElement>(".ontology-workspace textarea")!.value);
+    expect(data.individuals.item.values.business_share_bp).toBe(10000);
+  });
+
+  it("counts a priority-only regression after saving and reopening a form test", () => {
+    const base = schemaFromJSON({ format: "onto-schema/1", prefix: "https://example.org/orders#",
+      properties: { urgent: { type: "boolean", functional: true } },
+      concepts: { Order: { properties: ["urgent"] } } });
+    const schema = compileDecisionTable(base, { subject: "Order", rows: [
+      { id: "Express", priority: 2, when: { urgent: true }, outcome: "express" },
+      { id: "Fallback", priority: 1, when: {}, outcome: "normal" },
+    ] }).schema;
+    const content = ontologyDocument(schema);
+    act(() => showOntology(mockChat(), content, note, true));
+    const click = (name: string) => act(() => press(name));
+    click("フォームで試す");
+    const field = document.querySelector<HTMLSelectElement>(".onto-form select")!;
+    act(() => {
+      field.value = "true";
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    click("テストに追加");
+    const text = document.querySelector<HTMLTextAreaElement>(".ontology-workspace textarea")!.value;
+    expect(JSON.parse(text).expectedDecisions.item).toEqual({ status: "decided", outcome: "express" });
+    expect(document.querySelector(".ontology-comparison")?.textContent).toContain("3 件中 3 件が一致");
+    const updated = updatedDocument(ontologyTarget(note, content), extractOntologyJSON(content)!, text, content);
+    expect(updated).toContain("```decision-expected");
+    const duplicate = updatedDocument(ontologyTarget(note, updated), extractOntologyJSON(updated)!,
+      JSON.stringify([JSON.parse(text), JSON.parse(text)]), updated);
+    expect(duplicate.match(/decision-expected/g)).toHaveLength(2);
+    const reduced = updatedDocument(ontologyTarget(note, duplicate), extractOntologyJSON(duplicate)!, text, duplicate);
+    expect(reduced.match(/decision-expected/g)).toHaveLength(1);
+    expect(extractOntologyTests(reduced)).toHaveLength(1);
+    expect(extractOntologyTests(updated)[0]).not.toContain("expectedDecisions");
+    const revised = updated.replace(/"priority":\s*2/, '"priority": 0');
+    expect(revised).not.toBe(updated);
+    document.body.replaceChildren();
+    act(() => showOntology(mockChat(), revised, note, true));
+    const result = document.querySelector(".ontology-comparison")!;
+    expect(result.textContent).toContain("3 件中 2 件が一致");
+    expect(result.querySelector("td.ontology-refuted")?.textContent).toContain("✗ normal");
+    expect(result.querySelectorAll("td.ontology-entailed")).toHaveLength(2);
+  });
+
+  it("generates combinations for the selected verdict once and tracks condition coverage", () => {
+    act(() => showOntology(mockChat(), shipping, note, true));
+    expect(document.querySelector(".ontology-metrics")?.textContent).toContain("条件網羅1 / 1");
+    expect(document.querySelector(".ontology-metrics")?.textContent).toContain("MC/DC");
+    act(() => press("＋ 組み合わせテストを追加"));
+    expect(document.body.textContent).toContain("件追加しました");
+    act(() => press("＋ 組み合わせテストを追加"));
+    expect(document.body.textContent).toContain("追加できる組み合わせはありません");
+  });
+
+  it("checks the final outcome when only a decision table priority changes", () => {
+    const base = schemaFromJSON({ format: "onto-schema/1", prefix: "https://example.org/buy#",
+      properties: { rush: { type: "boolean", functional: true } },
+      concepts: { Order: { properties: ["rush"] } } });
+    const policy = (priority: number) => ontologyDocument(compileDecisionTable(base, {
+      subject: "Order", rows: [
+        { id: "Rush", priority, when: { rush: true }, outcome: "express" },
+        { id: "Fallback", priority: 1, when: {}, outcome: "standard" },
+      ],
+    }).schema, { facts: { individuals: { a: { types: ["Order"], values: { rush: true } } },
+      expected: { a: { Rush: "entailed" } } } });
+    const before = policy(10);
+    const revision = reviewRevision(before, policy(0));
+    expect(revision?.comparison.decisions?.changed).toBe(1);
+    expect(revision?.comparison.changed).toBe(0);
+    const container = document.createElement("div");
+    act(() => render(h(OntologyDiff, { target: { path: note.path, file: note, before, markdown: true }, after: policy(0) }), container));
+    expect(container.querySelector(".ontology-card")?.textContent).toContain("#1 · a · express → standard");
+    expect(container.querySelector(".ontology-card")?.textContent).toContain("Rush → Fallback");
+    act(() => render(null, container));
+    act(() => showOntology(mockChat(), before, note, true));
+    expect(document.body.textContent).toContain("決定表の最終結果 · express");
+    expect(document.body.textContent).toContain("✓ Rush");
+    act(() => press("フォームで試す"));
+    const field = document.querySelector<HTMLSelectElement>(".onto-form select")!;
+    act(() => {
+      field.value = "true";
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(document.querySelector(".onto-form-result")?.textContent).toContain("express");
+    expect(document.querySelector(".onto-form-results")?.textContent).toContain("条件一致・未採用");
+  });
+
   it("only adds editor actions for marked ontology notes or valid definitions in the clicked editor", () => {
     const chat = mockChat();
     const hooks = new Map<string, (...args: any[]) => void>();
@@ -197,6 +399,8 @@ describe("ontology UI", () => {
     expect(document.body.textContent).not.toContain("上書き保存");
     act(() => press("差分を確認"));
     expect(document.querySelector(".ontology-diff strong")?.textContent).toBe(note.path);
+    // The draft's own expectations were also changed. Replay the original checks separately.
+    expect(document.querySelector(".ontology-diff")?.textContent).toContain("新たな不一致 · 1");
     expect(document.querySelector(".ontology-delete")?.textContent).toContain("5000");
     expect(document.querySelector(".ontology-insert")?.textContent).toContain("3000");
     expect(document.querySelector(".ontology-diff-lines")?.textContent).toContain("2999");

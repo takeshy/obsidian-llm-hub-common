@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import {
-  answerQuestion, evaluateOntologySuite, evaluateOntologyTest, generateBoundaryTests, worldFromFacts,
+  answerQuestion, evaluateOntologyTest, generateBoundaryTests, generateCombinationTests, worldFromFacts,
   type OntologyTestJSON, type Schema, type ClassificationStatus, type FactNeed,
 } from "onto-ts";
 import { t, getLocale } from "../i18n/index.js";
-import { casesText, parseCases } from "../skills/ontologyTests.js";
+import { casesText, parseCases, evaluateCases, type DecisionCheck } from "../skills/ontologyTests.js";
+import { decide, engineCase, type Decision, type DocumentPolicy } from "../skills/decisionTable.js";
+import { OntologyForm, type OntologyFormProps } from "../ontology-form/index.js";
 import { OntologyCases } from "./OntologyCases.js";
 
 type Row = { caseNumber: number; individual: string; concept: string; label: string;
@@ -14,7 +16,7 @@ const keyOf = (row: Row) => JSON.stringify([row.caseNumber, row.individual, row.
 function calculate(schema: Schema, text: string, lang: string) {
   try {
     const cases = text.trim() ? parseCases(text) : [];
-    const suite = evaluateOntologySuite(schema, cases, { lang, coverage: true });
+    const suite = evaluateCases(schema, cases, lang);
     const errors = suite.errors.filter(e => e.code !== "no_expectations");
     if (errors.length) return { error: errors.map(e => "#" + e.caseNumber + " " + e.message).join("\n") };
     const rows: Row[] = [...suite.checks];
@@ -23,7 +25,7 @@ function calculate(schema: Schema, text: string, lang: string) {
     for (const [i, test] of cases.entries()) {
       const caseNumber = i + 1;
       if (Object.keys(test.individuals).every(id => test.expected?.[id])) continue;
-      const result = evaluateOntologyTest(schema, test, { lang, evidence: false, missing: false });
+      const result = evaluateOntologyTest(schema, engineCase(test), { lang, evidence: false, missing: false });
       if (result.status !== "ok") continue;
       for (const item of result.individuals) {
         if (test.expected?.[item.individual]) continue;
@@ -49,7 +51,7 @@ function Proof({ schema, test, row }: { schema: Schema; test: OntologyTestJSON; 
   const { individual, concept } = row;
   const lang = getLocale();
   const { snap, report, question } = useMemo(() => {
-    const { expected, ...facts } = test;
+    const { expected, ...facts } = engineCase(test);
     const snap = worldFromFacts(schema, facts).reason();
     const opts = { lang, concepts: [concept], recursive: true, evidence: false };
     return { snap, report: snap.report(individual, opts).concepts[0], question: snap.nextQuestion(individual, opts) };
@@ -87,7 +89,30 @@ function Proof({ schema, test, row }: { schema: Schema; test: OntologyTestJSON; 
   </section>;
 }
 
+export function DecisionRows({ checks }: { checks?: readonly DecisionCheck[] }) {
+  return <>{checks?.map(({ caseNumber, individual, expected, actual, match }) =>
+    <tr key={"decision:" + caseNumber + ":" + individual}>
+      <th scope="row">#{caseNumber} {individual}<small>{t("ontology.decision")}</small></th>
+      <td>{expected.outcome ?? t("ontology." + expected.status)}</td>
+      <td className={match ? "ontology-entailed" : "ontology-refuted"}>
+        {match ? "✓ " : "✗ "}{actual.outcome ?? t("ontology." + actual.status)}
+      </td>
+    </tr>)}</>;
+}
+
+export function DecisionResult({ decision }: { decision: Decision }) {
+  const { status, outcome, selected, pending } = decision;
+  return <div className={status === "conflict" ? "ontology-issue" : "ontology-proof"}>
+    <strong>{t("ontology.decision")} · {outcome ?? t("ontology." + status)}</strong>
+    {!!selected?.length && <div>✓ {selected.join(", ")}</div>}
+    {!!pending?.length && <div>{t("ontology.unknown")} · {pending.join(", ")}</div>}
+  </div>;
+}
+
 interface Props {
+  formHost: Pick<OntologyFormProps, "storage" | "sourcePath" | "openSource">;
+  allowTest: boolean;
+  policy?: DocumentPolicy;
   schema: Schema;
   text: string;
   initial: string;
@@ -99,8 +124,9 @@ interface Props {
   children: preact.ComponentChildren;
 }
 
-export function OntologyStudio({ schema, text, initial, loaded, hint, onChange, onEdit, reset, children }: Props) {
-  const [tab, setTab] = useState<"diagram" | "cards" | "json">("diagram");
+export function OntologyStudio({ formHost, allowTest, schema, policy, text, initial, loaded, hint, onChange, onEdit, reset, children }: Props) {
+  const [tab, setTab] = useState<"diagram" | "cards" | "json" | "tryForm">("diagram");
+  const [opened, setOpened] = useState(false);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState("");
   const [message, setMessage] = useState("");
@@ -110,31 +136,58 @@ export function OntologyStudio({ schema, text, initial, loaded, hint, onChange, 
   const current = Math.max(0, Math.min(index, (cases?.length ?? 1) - 1));
   const active = rows?.find(r => keyOf(r) === selected) ?? rows?.find(r => r.caseNumber === current + 1) ?? rows?.[0];
   const coverage = suite?.coverage;
+  const decision = useMemo(() => {
+    if (!policy || !active || !cases) return;
+    try { return decide(policy, cases[active.caseNumber - 1], active.individual, lang); }
+    catch (error) { return String(error); }
+  }, [policy, active, cases, lang]);
   const pick = (n: number) => { setSelected(""); setIndex(n); };
   const edit = (next: OntologyTestJSON[], n: number) => {
     if (!onEdit()) return;
     pick(n);
     onChange(casesText(next));
   };
-  const addBoundaries = () => {
+  const generate = (combinations: boolean) => {
     if (!cases) return;
     try {
       const seen = new Set(cases.map(c => JSON.stringify(c)));
-      const extra = generateBoundaryTests(schema).filter(c => !seen.has(JSON.stringify(c)));
+      const batch = combinations ? generateCombinationTests(schema, { concept: active?.concept, limit: 24 }) : undefined;
+      const extra = (batch?.tests ?? generateBoundaryTests(schema)).filter(c => {
+        const id = JSON.stringify(c);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
       if (extra.length) {
         edit([...cases, ...extra], cases.length);
         setTab("cards");
       }
-      setMessage(t(extra.length ? "ontology.generated" : "ontology.noBoundaries", { count: extra.length }));
+      const empty = combinations ? "ontology.noCombinations" : "ontology.noBoundaries";
+      setMessage(t(extra.length ? "ontology.generated" : empty, { count: extra.length }) +
+        (batch?.truncated ? " " + t("ontology.combinationLimit") : ""));
     } catch (e) { setMessage(String(e)); }
   };
-  const json = tab === "json" || !!error;
-  return <div className="ontology-studio">
+  const trial = tab === "tryForm";
+  const json = tab === "json" || (!!error && !trial);
+  const addTest = (test: OntologyTestJSON) => {
+    if (!cases) throw new Error(t("ontology.fixTests"));
+    if (!onEdit()) return;
+    pick(cases.length);
+    onChange(casesText([...cases, test]));
+    setMessage(t("ontology.trialAdded"));
+    setTab("cards");
+  };
+  return <div className={"ontology-studio" + (trial ? " is-trial" : "")}>
     <div className="ontology-workspace">
       <div className="ontology-tabs">
-        {(["diagram", "cards", "json"] as const).map(name => <button key={name} aria-pressed={tab === name}
-          onClick={() => setTab(name)}>{t("ontology." + name)}</button>)}
+        {(["diagram", "tryForm", "cards", "json"] as const).map(name => <button key={name} aria-pressed={tab === name}
+          onClick={() => { if (name === "tryForm") setOpened(true); setTab(name); }}>{t("ontology." + name)}</button>)}
       </div>
+      {opened && <div hidden={!trial}>
+        {allowTest && <small>{t("ontology.trialHint")}</small>}
+        <OntologyForm key={schema.fingerprint} schema={schema} lang={lang} {...formHost}
+          onAddTest={allowTest ? addTest : undefined} />
+      </div>}
       <div hidden={tab !== "diagram"}>{children}</div>
       {tab === "cards" && cases && <div>
         <div className="ontology-toolbar">
@@ -160,12 +213,13 @@ export function OntologyStudio({ schema, text, initial, loaded, hint, onChange, 
           <textarea rows={12} spellcheck={false} value={text} onInput={e => { setMessage(""); onChange(e.currentTarget.value); }} />
         </label>
       </div>
-      {hint && <small>{hint}</small>}
+      {!trial && hint && <small>{hint}</small>}
     </div>
-    <div className="ontology-results">
+    <div className="ontology-results" hidden={trial}>
       <div className="ontology-toolbar">
         <strong>{t("ontology.result")}</strong>
-        <button disabled={!cases} onClick={addBoundaries}>＋ {t("ontology.boundaries")}</button>
+        <button disabled={!cases} onClick={() => generate(false)}>＋ {t("ontology.boundaries")}</button>
+        <button disabled={!cases} onClick={() => generate(true)}>＋ {t("ontology.combinations")}</button>
         <button className="mod-cta" onClick={() => setRun(n => n + 1)}>{t("ontology.run")}</button>
         {text !== initial && <button onClick={() => { reset(); setMessage(""); pick(0); }}>{t("ontology.reset")}</button>}
       </div>
@@ -174,19 +228,23 @@ export function OntologyStudio({ schema, text, initial, loaded, hint, onChange, 
       {error && <div className="ontology-issue" role="alert">{t("ontology.invalid_facts")} · {error}</div>}
       {suite && rows && coverage && <>
         <div className="ontology-metrics">
-          {[[t("ontology.pass"), suite.passed, suite.checks.length], [t("ontology.ruleCoverage"), coverage.rules.covered, coverage.rules.total],
-            [t("ontology.conceptCoverage"), coverage.concepts.covered, coverage.concepts.total]].map(([label, value, total]) =>
+          {[[t("ontology.pass"), suite.passed, suite.total], [t("ontology.ruleCoverage"), coverage.rules.covered, coverage.rules.total],
+            [t("ontology.conceptCoverage"), coverage.concepts.covered, coverage.concepts.total],
+            [t("ontology.conditionCoverage"), coverage.conditions.covered, coverage.conditions.total],
+            [t("ontology.independence"), coverage.mcdc.covered, coverage.mcdc.total]].map(([label, value, total]) =>
             <div key={label}><small>{label}</small><strong>{value} / {total}</strong>
               <progress aria-label={String(label)} max={Number(total) || 1} value={Number(value)} /></div>)}
         </div>
-        {!!(coverage.rules.untested.length || coverage.concepts.untested.length) && <details>
+        {!!(coverage.rules.untested.length || coverage.concepts.untested.length || coverage.conditions.untested.length || coverage.mcdc.untested.length) && <details>
           <summary>{t("ontology.untested")}</summary>
-          {coverage.concepts.untested.map(c => <div key={c}>{schema.conceptMeta(c).label || c}</div>)}
+          {coverage.concepts.untested.map(c => <div key={c}>{schema.conceptMeta(c).label(lang) ?? schema.conceptMeta(c).label() ?? c}</div>)}
+          {coverage.conditions.untested.map(k => <div key={"condition:" + k}>{t("ontology.conditionCoverage")} · <code>{k}</code></div>)}
+          {coverage.mcdc.untested.map(k => <div key={"mcdc:" + k}>MC/DC · <code>{k}</code></div>)}
           {coverage.rules.untested.map(r => <div key={r}><code>{r}</code></div>)}
         </details>}
         <div className="ontology-comparison">
-          {suite.checks.length > 0 && <strong className={suite.passed === suite.checks.length ? "ontology-entailed" : "ontology-refuted"}>
-            {t("ontology.matched", { passed: suite.passed, total: suite.checks.length })}</strong>}
+          {suite.total > 0 && <strong className={suite.passed === suite.total ? "ontology-entailed" : "ontology-refuted"}>
+            {t("ontology.matched", { passed: suite.passed, total: suite.total })}</strong>}
           <div className="ontology-scroll"><table>
             <thead><tr><th>{t("ontology.target")}</th><th>{t("ontology.expected")}</th><th>{t("ontology.actual")}</th></tr></thead>
             <tbody>{rows.map(row => {
@@ -200,10 +258,12 @@ export function OntologyStudio({ schema, text, initial, loaded, hint, onChange, 
                 <td className={row.expected ? (match ? "ontology-entailed" : "ontology-refuted") : "ontology-" + row.actual}>
                   {row.expected ? (match ? "✓ " : "✗ ") : ""}{t("ontology." + row.actual)}</td>
               </tr>;
-            })}</tbody>
+            })}<DecisionRows checks={suite.decisionChecks} /></tbody>
           </table></div>
         </div>
-        {!rows.length && <small>{t("ontology.empty")}</small>}
+        {!rows.length && !suite.total && <small>{t("ontology.empty")}</small>}
+        {typeof decision === "string" ? <div className="ontology-issue">{decision}</div> :
+          decision && <DecisionResult decision={decision} />}
         {active && <Proof key={keyOf(active) + run} schema={schema} test={cases[active.caseNumber - 1]} row={active} />}
       </>}
     </div>

@@ -1,6 +1,7 @@
 import type { TFile, Vault } from "obsidian";
 import { extractOntologyJSON, updateOntologyDocument, validateOntology } from "onto-ts";
-import { ontologyTestText, parseCases } from "../skills/ontologyTests.js";
+import { ontologyTestText, parseCases, inlineDecisions, separateDecisions } from "../skills/ontologyTests.js";
+import { tableBlock } from "../skills/decisionTable.js";
 import { t } from "../i18n/index.js";
 
 export interface OntologyTarget {
@@ -51,21 +52,32 @@ function definitionRange(source: string) {
   return rule;
 }
 
-export function updatedDocument(target: OntologyTarget, raw: string, tests?: string): string {
+export function updatedDocument(target: OntologyTarget, raw: string, tests?: string, document?: string): string {
   const { before, markdown } = target;
   const eol = before.includes("\r\n") ? "\r\n" : "\n";
   const normalize = (text: string) => text.trim().replace(/\r?\n/g, eol);
+  const incoming = document && tableBlock(document);
+  if (incoming && !markdown) throw new Error(t("ontology.tableMarkdown"));
   if (!markdown) return before.replace(/\S[\s\S]*?(?=\s*$)/, () => normalize(raw));
   let next = before;
   if (tests && normalize(tests) !== normalize(ontologyTestText(before) ?? "")) {
     const checked = validateOntology(raw);
     if (!checked.ok) unsupported();
     const cases = parseCases(tests);
-    if (ontologyTestText(before)) next = updateOntologyDocument(before, checked.schema, cases);
+    if (ontologyTestText(before)) next = updateOntologyDocument(inlineDecisions(before), checked.schema, cases);
     else {
       const { after } = definitionRange(before);
       const insert = cases.map(c => ["", "", "```json", normalize(JSON.stringify(c, null, 2)), "```"].join(eol)).join("");
       next = before.slice(0, after) + insert + before.slice(after);
+    }
+    next = separateDecisions(next);
+  }
+  if (incoming) {
+    const existing = tableBlock(next);
+    const table = normalize(incoming[0]);
+    if (!existing) next += eol + table + eol;
+    else if (normalize(existing[0]) !== table) {
+      next = next.slice(0, existing.index) + table + next.slice(existing.index + existing[0].length);
     }
   }
   // Retain original JSON-LD spelling, annotations and context on test-only edits.

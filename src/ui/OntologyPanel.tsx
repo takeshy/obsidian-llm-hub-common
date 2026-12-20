@@ -2,11 +2,12 @@ import { Modal, Notice, normalizePath, type App, type TFile } from "obsidian";
 import { render, createContext } from "preact";
 import { useContext, useMemo, useState } from "preact/hooks";
 import {
-  extractOntologyJSON, ontologyDocument, schemaFromJSON, schemaToJSON, schemaToJSONLD, validateOntology,
+  extractOntologyJSON, schemaFromJSON, schemaToJSON, schemaToJSONLD, validateOntology,
   type OntologyCheck, type SchemaJSONIssue,
 } from "onto-ts";
-import { ontologyTestText, parseCases, testReport, type TestReport } from "../skills/ontologyTests.js";
-import { OntologyNeeds, OntologyStudio } from "./OntologyStudio.js";
+import { ontologyTestText, parseCases, testReport, testDocument, type TestReport, type DecisionCheck } from "../skills/ontologyTests.js";
+import { validateDocument } from "../skills/decisionTable.js";
+import { DecisionRows, DecisionResult, OntologyNeeds, OntologyStudio } from "./OntologyStudio.js";
 import { OntologyGraph } from "./OntologyGraph.js";
 import { keepOntologyComments, OntologyComments } from "./OntologyComments.js";
 import { OntologyDiff } from "./OntologyDiff.js";
@@ -38,12 +39,17 @@ export function OntologyResult({ result }: { result: EvaluationResult }) {
   if (result.status === "inconsistent") return <><strong>{t("ontology.inconsistent")}</strong>
     {result.conflicts.map((conflict, i) => <p key={i}>{conflict.explanation || conflict.message}</p>)}</>;
   if (result.suite) return <>
-    {!!result.suite.checks.length && <Comparisons checks={result.suite.checks} />}
+    {!!result.suite.total && <Comparisons checks={result.suite.checks} decisions={result.suite.decisionChecks} />}
+    {Array.isArray(result.decisions) && result.decisions.map(d =>
+      <section key={d.caseNumber + ":" + d.individual}>
+        <strong>#{d.caseNumber} · {d.individual}</strong><DecisionResult decision={d} />
+      </section>)}
     {result.suite.errors.map(e => <p key={e.caseNumber}>#{e.caseNumber} · {e.message}</p>)}
   </>;
   if (!result.individuals.length) return <p>{t("ontology.empty")}</p>;
   const reports = result.individuals.map(item => <section key={item.individual}>
     <strong>{item.individual}</strong>
+    {Array.isArray(result.decisions) && result.decisions.filter(d => d.individual === item.individual).map(d => <DecisionResult key={d.individual} decision={d} />)}
     {Object.entries(item.values).map(([name, values]) =>
       <div key={name} className="ontology-value">{name} · {values.join(", ")}</div>)}
     {item.concepts.map(c => <details key={c.concept}>
@@ -55,16 +61,17 @@ export function OntologyResult({ result }: { result: EvaluationResult }) {
       {c.citations.map(source => <div key={source.id}>{t("ontology.source")} · {source.title || source.id} {source.resource}</div>)}
     </details>)}
   </section>);
-  if (!Array.isArray(result.checks) || !result.checks.length) return <>{reports}</>;
-  return <><Comparisons checks={result.checks} />
+  if (!result.decisionChecks?.length && (!Array.isArray(result.checks) || !result.checks.length)) return <>{reports}</>;
+  return <><Comparisons checks={result.checks ?? []} decisions={result.decisionChecks} />
     <details><summary>{t("ontology.details")}</summary>{reports}</details></>;
 }
 
-function Comparisons({ checks }: { checks: readonly (OntologyCheck & { caseNumber?: number })[] }) {
-  const passed = checks.filter(c => c.actual === c.expected).length;
+function Comparisons({ checks, decisions = [] }: { decisions?: DecisionCheck[]; checks: readonly (OntologyCheck & { caseNumber?: number })[] }) {
+  const total = checks.length + decisions.length;
+  const passed = checks.filter(c => c.actual === c.expected).length + decisions.filter(d => d.match).length;
   return <div className="ontology-comparison">
-    <strong className={passed === checks.length ? "ontology-entailed" : "ontology-refuted"}>
-      {t("ontology.matched", { passed, total: checks.length })}
+    <strong className={passed === total ? "ontology-entailed" : "ontology-refuted"}>
+      {t("ontology.matched", { passed, total })}
     </strong>
     <table>
       <thead><tr><th>{t("ontology.target")}</th><th>{t("ontology.expected")}</th><th>{t("ontology.actual")}</th></tr></thead>
@@ -77,7 +84,7 @@ function Comparisons({ checks }: { checks: readonly (OntologyCheck & { caseNumbe
             <span aria-label={t(match ? "ontology.pass" : "ontology.fail")}>{match ? "✓" : "✗"}</span> {t("ontology." + c.actual)}
           </td>
         </tr>;
-      })}</tbody>
+      })}<DecisionRows checks={decisions} /></tbody>
     </table>
   </div>;
 }
@@ -101,6 +108,7 @@ interface PanelProps {
 
 function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
   const [raw, setRaw] = useState(() => content == null ? pretty(example) : extractOntologyJSON(content) ?? content);
+  const [document, setDocument] = useState(content ?? "");
   const [original, setOriginal] = useState(content);
   const folder = vaultKnowledgePath(chat.knowledgeFolder?.() ?? DEFAULT_KNOWLEDGE_FOLDER);
   const [path, setPath] = useState((folder ? folder + "/" : "") + t("ontology.new") + ".md");
@@ -119,13 +127,19 @@ function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
   const inherited = !file && target?.markdown && initial === starter && facts === starter
     ? ontologyTestText(target.before) : null;
   const lang = getLocale();
-  const checked = useMemo(() => validateOntology(raw, { lang }), [raw, lang]);
+  const checked = useMemo(() => {
+    const definition = extractOntologyJSON(document);
+    const input = definition && /^(?:```+|~~~+)[ \t]*decision-table/im.test(document)
+      ? document.replace(definition, () => raw) : raw;
+    return validateDocument(input, { lang });
+  }, [document, raw, lang]);
   const graph = useMemo(() => checked.ok ? schemaToJSON(checked.schema) : null, [checked]);
   const editFacts = (text: string) => {
     setFacts(text); setResult(null); setError("");
   };
   const editRule = (text: string) => {
     const definition = extractOntologyJSON(text);
+    if (definition) setDocument(text);
     setRaw(definition ?? text);
     setResult(null); setError("");
     if (definition || (initial === exampleTest && facts === exampleTest)) {
@@ -157,16 +171,16 @@ function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
     try {
       const rules = file ? raw : keepOntologyComments(target.before, raw, graph);
       const tests = target.markdown && facts.trim() ? facts : undefined;
-      if (tests && testReport(checked.schema, tests, lang).status !== "ok") {
+      if (tests && testReport(checked.schema, tests, lang, checked.policy).status !== "ok") {
         setError(t("ontology.invalid_facts")); return;
       }
-      const after = updatedDocument(target, rules, tests);
+      const after = updatedDocument(target, rules, tests, document);
       if (after === target.before) { setError(t("ontology.unchanged")); return; }
-      const next = validateOntology(after, { lang });
+      const next = validateDocument(after, { lang });
       if (!next.ok) { setError(t("ontology.invalid")); return; }
       const saved = ontologyTestText(after);
       if (saved) {
-        const evaluation = testReport(next.schema, saved, lang);
+        const evaluation = testReport(next.schema, saved, lang, next.policy);
         setResult(evaluation);
         if (evaluation.status === "invalid_facts") {
           setError(t("ontology.invalid_facts")); return;
@@ -197,13 +211,13 @@ function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
     try {
       const hasTest = facts.trim();
       if (hasTest) {
-        const testResult = testReport(checked.schema, facts, lang);
+        const testResult = testReport(checked.schema, facts, lang, checked.policy);
         if (testResult.status !== "ok") {
           setResult(testResult); setError(t("ontology.invalid_facts")); setBusy(false);
           return;
         }
       }
-      const doc = ontologyDocument(checked.schema, {
+      const doc = testDocument(checked.schema, {
         title: checked.schema.title || newPath.split("/").pop()!.slice(0, -3),
         ...(hasTest ? { facts: parseCases(facts) } : {}),
       });
@@ -247,7 +261,15 @@ function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
           {file && chat.files.includes(file) && <span>✓ {t("ontology.inUse")}</span>}
         </div>
         <Issues items={checked.lint} />
-        {graph && <OntologyStudio schema={checked.schema} text={inherited ?? facts} initial={inherited ?? initial}
+        {graph && <OntologyStudio schema={checked.schema} policy={checked.policy} text={inherited ?? facts} initial={inherited ?? initial}
+          formHost={{ storage: chat.app, sourcePath: file?.path, openSource: resource => {
+            const source = file?.path ?? target?.path ?? "";
+            const folder = source.split("/").slice(0, -1).join("/");
+            const path = !resource.startsWith("/") && vault.getFileByPath(resource)
+              ? resource : normalizePath(folder + "/" + resource.replace(/^\/+/, ""));
+            void chat.app.workspace.openLinkText(path, source, "tab");
+          } }}
+          allowTest={target ? target.markdown : !file || /\.md$/i.test(file.path)}
           loaded={!!(inherited || (file && initial !== starter))} onChange={editFacts}
           reset={() => editFacts(initial)} onEdit={startEditing}
           hint={inspecting ? undefined : t(!target ? "ontology.saveTest" : target.markdown ? "ontology.updateTest" : "ontology.rulesOnly")}>

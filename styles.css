@@ -6634,7 +6634,9 @@ button.chat-ui-fork-btn {
 }
 .ontology-studio [hidden] { display: none; }
 .ontology-tabs, .ontology-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--size-4-2); }
+.ontology-studio.is-trial { grid-template-columns: minmax(0, 1fr); }
 .ontology-tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: var(--size-4-2);
   padding: 4px;
   background: var(--background-secondary);

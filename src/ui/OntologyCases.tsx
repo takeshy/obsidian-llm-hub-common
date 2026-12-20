@@ -1,3 +1,4 @@
+import { engineCase } from "../skills/decisionTable.js";
 import { useState } from "preact/hooks";
 import {
   evaluateOntologyTest, factsJSONSchema, type ClassificationStatus, type OntologyTestJSON,
@@ -52,7 +53,7 @@ function EditIndividual({ schema, test, id, onSave, cancel }: CaseProps & { id?:
       if (!Object.keys(goals).length) delete next[key];
       const edited = { ...facts, individuals: { ...test.individuals, [key]: row },
         ...(Object.keys(next).length ? { expected: next } : {}) };
-      const check = evaluateOntologyTest(schema, edited, { evidence: false, lang: getLocale() });
+      const check = evaluateOntologyTest(schema, engineCase(edited), { evidence: false, lang: getLocale() });
       if (check.status === "invalid_facts") throw new Error(check.issues.map(i => i.path + " " + i.message).join("\n"));
       if (check.status === "inconsistent") throw new Error(check.conflicts.map(c => c.explanation).join("\n"));
       onSave(edited);
@@ -105,7 +106,7 @@ export function OntologyCases({ schema, test, onSave, select }: CaseProps & { se
   const [editing, setEditing] = useState<string | null>(null);
   if (editing !== null) return <EditIndividual id={editing || undefined} schema={schema} test={test}
     onSave={value => { setEditing(null); onSave(value); }} cancel={() => setEditing(null)} />;
-  const result = evaluateOntologyTest(schema, test, { evidence: false, lang: getLocale(), missing: false });
+  const result = evaluateOntologyTest(schema, engineCase(test), { evidence: false, lang: getLocale(), missing: false });
   return <div className="ontology-cases">
     {Object.entries(test.individuals).map(([id, row]) => {
       const goals = test.expected?.[id] ?? {};

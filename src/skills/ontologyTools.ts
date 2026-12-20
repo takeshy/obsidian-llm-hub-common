@@ -1,16 +1,13 @@
 import {
   evaluateFacts,
-  extractOntologyJSON,
-  ontologyDocument,
-  schemaFromJSONLD,
-  SchemaJSONError,
+  type FactsJSON,
   summarizeOntology,
-  validateOntology,
   type EvaluationResult,
   type OntologySummary,
   type Schema,
 } from "onto-ts";
-import { ontologyTestText, parseCases, testReport } from "./ontologyTests.js";
+import { decide, validateDocument, type DocumentPolicy } from "./decisionTable.js";
+import { ontologyTestText, parseCases, testReport, testDocument } from "./ontologyTests.js";
 import type { ToolDefinition } from "../core/provider.js";
 
 /** Both selected vault files and OKF bundles use the same reasoning engine. */
@@ -42,7 +39,7 @@ export const DESCRIBE_ONTOLOGY_TOOL: ToolDefinition = {
 export const CLASSIFY_WITH_ONTOLOGY_TOOL: ToolDefinition = {
   name: CLASSIFY_WITH_ONTOLOGY_TOOL_NAME,
   description:
-    "Judge facts against a selected ontology (provide ontologyId for a standalone file or bundleId for OKF). Returns, per individual and concept, entailed / refuted / unknown with an explanation, the cited sources, and for unknown results the missing facts that would decide them. Use it instead of applying the bundle's rules yourself; ask the user for the missing facts it reports.",
+    "Judge facts against a selected ontology (provide ontologyId for a standalone file or bundleId for OKF). Returns, per individual and concept, entailed / refuted / unknown with an explanation, the cited sources, and for unknown results the missing facts that would decide them. Use the final decisions when a decision table is present. A matching row can be overridden by another row. Ask for missing facts when the outcome is unknown.",
   parameters: {
     type: "object",
     properties: {
@@ -64,7 +61,7 @@ export const VALIDATE_ONTOLOGY_TOOL: ToolDefinition = {
     type: "object",
     properties: {
       facts: { type: "string", description: "Optional test object or array of independent test objects saved in separate blocks. " + FACTS_FORMAT +
-        ' Include expected results as a separate top-level map, e.g. "expected":{"i1":{"ConceptName":"unknown"}}. Values: entailed, refuted, unknown.' },
+        ' Include expected results as a separate top-level map, e.g. "expected":{"i1":{"ConceptName":"unknown"}}. Use entailed, refuted or unknown. For decision tables preserve expectedDecisions keyed by individual, e.g. "expectedDecisions":{"i1":{"status":"decided","outcome":"express"}}. For unknown, conflict, notApplicable or noMatch, use a null outcome.' },
       ontology: { type: "string", description: "Use a compact onto-schema/1 JSON string for a new draft. Existing definitions can be JSON-LD or Markdown with a jsonld block." },
       bundleId: { type: "string", description: "Bundle the ontology is for; used to suggest where to save it" },
     },
@@ -92,18 +89,19 @@ export interface OntologyToolContext {
 }
 
 // Compiling an ontology is cheap but not free; chats call the tool repeatedly with the same document.
-const compiled = new Map<string, Schema>();
+type Compiled = { schema: Schema; policy?: DocumentPolicy };
+const compiled = new Map<string, Compiled>();
 const MAX_CACHED = 8;
 
-function compile(content: string): Schema {
+function compile(content: string, lang: string | null) {
   const cached = compiled.get(content);
   if (cached) return cached;
-  const json = /^\s*[\[{]/.test(content) ? content : extractOntologyJSON(content);
-  if (json === null) throw new SchemaJSONError([{ path: "$", message: "No JSON-LD definition found in the ontology document" }]);
-  const schema = schemaFromJSONLD(json);
+  const result = validateDocument(content, { lang });
+  if (!result.ok) return { issues: result.issues };
+  const entry = { schema: result.schema, policy: result.policy };
   if (compiled.size >= MAX_CACHED) compiled.delete(compiled.keys().next().value as string);
-  compiled.set(content, schema);
-  return schema;
+  compiled.set(content, entry);
+  return entry;
 }
 
 function parseFacts(raw: unknown): unknown {
@@ -139,7 +137,7 @@ function withFactGuidance(schema: Schema, result: EvaluationResult) {
   };
 }
 
-async function loadSchema(ctx: OntologyToolContext, bundleId: unknown, ontologyId: unknown): Promise<{ schema: Schema; path: string } | { error: string; issues?: unknown }> {
+async function loadSchema(ctx: OntologyToolContext, bundleId: unknown, ontologyId: unknown): Promise<(Compiled & { path: string }) | { error: string; issues?: unknown }> {
   let doc;
   if (ontologyId != null) {
     if (bundleId != null) return { error: "Specify either ontologyId or bundleId, not both." };
@@ -153,9 +151,10 @@ async function loadSchema(ctx: OntologyToolContext, bundleId: unknown, ontologyI
     if (!doc) return { error: `OKF bundle has no ontology (ontology.md): bundleId=${bundleId}. Answer from the bundle documents, or compile one with the okf-ontology skill.` };
   }
   try {
-    return { schema: compile(doc.content), path: doc.path };
+    const parsed = compile(doc.content, ctx.lang ?? null);
+    if ("issues" in parsed) return { error: `Invalid ontology: ${doc.path}`, issues: parsed.issues };
+    return { ...parsed, path: doc.path };
   } catch (error) {
-    if (error instanceof SchemaJSONError) return { error: `Invalid ontology: ${doc.path}`, issues: error.issuesFor({ lang: ctx.lang ?? null }) };
     return { error: error instanceof Error ? error.message : String(error) };
   }
 }
@@ -169,7 +168,7 @@ export async function executeOntologyTool(
   const lang = ctx.lang ?? null;
   if (name === VALIDATE_ONTOLOGY_TOOL_NAME) {
     if (typeof args.ontology !== "string" || !args.ontology.trim()) return { error: "ontology is required" };
-    const result = validateOntology(args.ontology, { draft: true, lang });
+    const result = validateDocument(args.ontology, { draft: true, lang });
     if (!result.ok) return { valid: false, issues: result.issues };
     const bundleId = typeof args.bundleId === "string" ? args.bundleId : null;
     const suggestedPath = bundleId !== null && ctx.activeBundleIds.includes(bundleId) ? ctx.ontologyPath?.(bundleId) ?? null : null;
@@ -177,13 +176,13 @@ export async function executeOntologyTool(
     const facts = parseFacts(input);
     const test: ReturnType<typeof testReport> | undefined = facts && typeof facts === "object" && "__error" in facts
       ? { status: "invalid_facts", issues: [{ path: "$", message: String(facts.__error) }] }
-      : input != null ? testReport(result.schema, facts, lang) : undefined;
+      : input != null ? testReport(result.schema, facts, lang, result.policy) : undefined;
     return {
       valid: true,
       ...(test ? { test: withFactGuidance(result.schema, test) } : {}),
       warnings: result.lint,
       summary: result.summary,
-      document: ontologyDocument(result.schema, test && test.status !== "invalid_facts" ? { facts: parseCases(facts) } : {}),
+      document: testDocument(result.schema, test && test.status !== "invalid_facts" ? { facts: parseCases(facts) } : {}),
       ...(suggestedPath ? { suggestedPath } : {}),
     };
   }
@@ -195,6 +194,7 @@ export async function executeOntologyTool(
     const summary = summarizeOntology(loaded.schema, lang);
     return {
       ontology: loaded.path, ...summary,
+      ...(loaded.policy ? { decisionTable: loaded.policy.table } : {}),
       factsFormat: FACTS_FORMAT, allowedClosedProperties: allowedClosedProperties(summary.properties),
     };
   }
@@ -213,6 +213,15 @@ export async function executeOntologyTool(
       ...(individuals ? { individuals } : {}),
       ...(concepts ? { concepts } : {}),
     });
+    const policy = loaded.policy;
+    if (policy && result.status === "ok") {
+      try {
+        const decisions = result.individuals.map(item => decide(policy, facts as FactsJSON, item.individual, lang));
+        return { ontology: loaded.path, ...result, decisions };
+      } catch (error) {
+        return { error: String(error) };
+      }
+    }
     return { ontology: loaded.path, ...withFactGuidance(loaded.schema, result) };
   }
   return { error: `Unknown ontology tool: ${name}` };

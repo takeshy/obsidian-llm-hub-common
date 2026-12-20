@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { extractOntologyFacts, extractOntologyJSON, ontologyDocument, schemaFromJSON, validateOntology } from "onto-ts";
+import { compileDecisionTable, evaluateOntologySuite, extractOntologyFacts, extractOntologyJSON, ontologyDocument, schemaFromJSON, validateOntology } from "onto-ts";
 import type { App, TFile } from "obsidian";
 
 vi.mock("obsidian", () => ({
@@ -47,6 +47,62 @@ const facts = {
 };
 
 describe("ontology tools", () => {
+  it("uses the selected file's decision table and refuses assertions about its rows", async () => {
+    const schema = schemaFromJSON({ format: "onto-schema/1", prefix: "https://example.org/buy#",
+      properties: { urgent: { type: "boolean", functional: true } }, concepts: { Order: { properties: ["urgent"] } } });
+    const policy = compileDecisionTable(schema, { subject: "Order", rows: [
+      { id: "Urgent", priority: 2, when: { urgent: true }, outcome: "express" },
+      { id: "Default", priority: 1, when: {}, outcome: "standard" },
+    ] });
+    const content = ontologyDocument(policy.schema);
+    const context = { activeBundleIds: [], loadOntology: async () => null,
+      loadSelectedFile: async () => ({ path: "policy.md", content }) };
+    const validate = (facts: unknown) => executeOntologyTool("validate_ontology", { ontology: content, facts: JSON.stringify(facts) }, context);
+    const example = (urgent: boolean) => ({ individuals: { order: { types: ["Order"], values: { urgent } } } });
+    expect(await validate(example(true))).toMatchObject({
+      test: { decisions: [{ outcome: "express" }] }, document: expect.stringContaining("decision-table"),
+    });
+    expect(await validate([example(true), example(false)])).toMatchObject({
+      test: { decisions: [{ caseNumber: 1, outcome: "express" }, { caseNumber: 2, outcome: "standard" }] },
+    });
+    expect(await validate({ individuals: { order: { types: ["Order", "Urgent"] } } }))
+      .toMatchObject({ test: { status: "invalid_facts" } });
+    const withDecision = {
+      ...example(true), expected: { order: { Urgent: "entailed" } },
+      expectedDecisions: { order: { status: "decided", outcome: "express" } },
+    };
+    const single = await validate(withDecision);
+    expect(single.test).toMatchObject({ total: 2, passed: 2, failed: 0 });
+    const revised = String(single.document).replace(/"priority":\s*2/, '"priority": 0');
+    const checked = await executeOntologyTool("validate_ontology", { ontology: revised }, context);
+    expect(checked.test).toMatchObject({
+      total: 2, passed: 1, failed: 1, decisionChecks: [{ match: false, actual: { outcome: "standard" } }],
+    });
+    const legacy = { ...example(false), expected: { order: { Urgent: "refuted" } } };
+    const saved = await validate([legacy, withDecision, { ...withDecision, ...example(false) }]);
+    const markdown = String(saved.document).replace(/\r?\n/g, "\r\n");
+    expect(markdown.match(/^```decision-expected/gm)).toHaveLength(2);
+    expect(evaluateOntologySuite(policy.schema, markdown).errors).toEqual([]);
+    expect(saved.test).toMatchObject({ suite: { passed: 3, failed: 2, total: 5,
+      decisionChecks: [{ caseNumber: 2, match: true }, { caseNumber: 3, match: false }] } });
+    const reopened = await executeOntologyTool("validate_ontology", { ontology: markdown }, context);
+    expect(reopened.test).toEqual(saved.test);
+    expect(await validate({ ...example(true), expectedDecisions: { order: { status: "decided", outcome: null } } }))
+      .toMatchObject({ test: { status: "invalid_facts" } });
+    expect(await validate({ ...example(true), expectedDecisions: { typo: { status: "unknown", outcome: null } } }))
+      .toMatchObject({ test: { status: "invalid_facts" } });
+    const run = (types: string[], urgent?: boolean) => executeOntologyTool("classify_with_ontology", {
+      ontologyId: "policy.md", facts: JSON.stringify({ individuals: { order: { types, values: { urgent } } } }),
+    }, context);
+    expect(await run(["Order"], true)).toMatchObject({
+      decisions: [{ status: "decided", outcome: "express", selected: ["Urgent"] }],
+    });
+    expect(await run(["Order"])).toMatchObject({ decisions: [{ status: "unknown", outcome: null }] });
+    expect(await run(["Order", "Urgent"])).toHaveProperty("error");
+    expect(await executeOntologyTool("describe_ontology", { ontologyId: "policy.md" }, context))
+      .toMatchObject({ decisionTable: { subject: "Order" } });
+  });
+
   const ctx = createOkfOntologyToolContext(app, "Knowledge", ["tax", "notes"]);
 
   it("judges facts and cites the bundle's sources", async () => {

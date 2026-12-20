@@ -1,6 +1,6 @@
 {
   "name": "obsidian-llm-hub-common",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Shared Preact chat UI, workflow engine and core services for Obsidian AI plugins",
   "license": "MIT",
   "type": "module",
@@ -97,6 +97,7 @@
     "settings.d.ts",
     "skills.d.ts",
     "styles.css",
+    "ontology-form.css",
     "vault.d.ts",
     "workflow.d.ts"
   ],
@@ -104,6 +105,7 @@
     "build": "tsc -p tsconfig.json",
     "test": "vitest run && node --test test/*.test.mjs",
     "prepack": "npm run build && npm test",
+    "pack:form": "npm run build && node scripts/pack-form.mjs",
     "sync-plugins": "node scripts/sync-plugins.mjs",
     "prepare": "npm run build",
     "test:unit": "vitest run"
@@ -141,7 +143,7 @@
   },
   "dependencies": {
     "diff": "^8.0.4",
-    "onto-ts": "0.6.0",
+    "onto-ts": "1.0.0",
     "pdf-lib": "^1.17.1"
   },
   "overrides": {

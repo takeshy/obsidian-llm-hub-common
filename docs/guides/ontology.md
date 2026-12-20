@@ -78,13 +78,25 @@ Tests run completely locally on your device with no AI or API calls.
 2. Saved expectations stay fixed while the results update, marking any changed rows with `✗`.
 3. Click any row to read the explanation. On an **Unknown** row with a question box, enter a value and click **Try value** to preview the outcome without changing your test data.
 
+### Try the form without editing the note
+
+1. Open **Try form** and choose a subject. Enter the facts you know. The result and reasoning update as you type. Use **Add row** for repeated items and confirm a complete list only when all items are present.
+2. **Undo** and **Redo** include changes to rows. On a saved note, **Save answers locally** stores one set of answers per note and subject on this device. Use **Restore answers** or **Delete saved answers** when you return. Accounting shares this form and can restore the same answers in the same vault.
+3. **Add as test** appends the facts and proposed expectations to the test editor. Check the expected results before saving the Markdown note. For a standalone JSON-LD file, use **Copy test JSON**. **Copy decision report as Markdown** includes the selected subject's inputs, reasoning and available sources.
+
+For mixed expenses in `jp-tax-okf`, enter `50.25` for 50.25% in **Try form**. The JSON test stores `5025` in basis points. Correct any input errors before saving, copying or adding tests. Restoring an invalid snapshot leaves the current answers intact. The report lists rules outside the selected period separately.
+
+Each new decision table test checks the final status and outcome as well as each row. A priority change can now fail a test even when all rows still match. The JSON editor shows `expectedDecisions`. In Markdown, keep the `decision-expected` block directly after its test. Existing tests without this block continue to check their original expectations.
+
 ### Add or Edit Test Cases
 
 ![Test cases card editor with per-individual inputs and verdicts](../images/en/ontology-cases.png)
 
 - On the **Test cases** tab, use **Duplicate** and **Edit** on any card to adjust inputs and expected results without editing raw JSON.
 - Click **＋ Add boundary tests** to generate cases just below, at, and just above numeric or date limits (e.g. 3,999, 4,000, and 4,001 for a 4,000 limit).
-- **Rule coverage** and **Concept coverage** show how thoroughly your tests cover the rules; expand **Untested items** to see what's left.
+- Select a condition and click **Add combination tests** to check up to 24 combinations. The editor skips duplicates. The proposed expectations reflect the current rules, so check them against your policy before saving.
+- Expand **Untested items** to find gaps. **Condition coverage** tracks whether each condition has been true and false. **MC/DC** checks whether changing one condition alone can change the result.
+- In a Markdown note with a `decision-table` block, check the final outcome and selected rows. A row can match and still lose to a higher-priority row. Missing facts can leave the decision pending.
 - Click **Reset to defaults** to restore the saved test cases, or simply close the dialog without saving to discard experiments.
 
 ### Add Notes to the Diagram
@@ -101,7 +113,8 @@ Whether you ask the AI to update a rule or tweak it manually in the diagram, you
 
 1. Select the ontology in **Knowledge**, ask *"Change the free shipping threshold from ¥5,000 to ¥3,000 and re-test"*, and click **Review and save** on the validation card (or click **Review changes** after editing in the diagram).
 2. Under **Save to**, choose the existing file you want to update, then click **Review changes**.
-3. Compare the removed (`−`) and added (`+`) lines, and click **Overwrite file** when ready.
+3. The review runs the original saved tests against both versions. Check for regressions, changes to the final decision or its sources, and tests that could no longer run.
+4. Compare the removed (`−`) and added (`+`) lines, and click **Overwrite file** when ready.
 
 ![Diff review screen comparing before and after lines before overwriting](../images/en/ontology-diff.png)
 

@@ -75,11 +75,13 @@ needed before release.
 
 ## Consumer packages
 
-The ontology tools use `onto-ts` 0.6.0 from npm. Pin updates with
+The ontology tools use `onto-ts` 1.0.0 from npm. Use Node.js 22.18.0 or later for development. Pin updates with
 `npm install --save-exact onto-ts@<version>` and keep `onto-ts` in
 `bundleDependencies` so the consumer archive includes the runtime and its license. AI drafts use compact
 JSON. The saved Markdown contains one OWL graph in a `jsonld` block. Standalone
 JSON-LD files can also be selected directly.
+
+The **Try form** tab uses the Preact components in `src/ontology-form/` and `ontology-form.css`. Accounting uses the same components through a small separate package. Run `npm run pack:form -- ../obsidian-accounting/vendor` after changing them. Install that archive in Accounting with `npm install --ignore-scripts --save-exact ./vendor/obsidian-ontology-form-<version>.tgz`. It uses the host's Preact and onto-ts as peer dependencies. The three AI plugins receive the form through the standard common package.
 
 Plugins currently pin prebuilt archives checked into their own `vendor/` directory:
 
