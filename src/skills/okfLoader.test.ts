@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 
 vi.mock("obsidian", () => ({
@@ -70,6 +70,40 @@ describe("dynamic OKF loading", () => {
     expect((await readOkfDocument(app, "Knowledge", "team", "./topics/"))?.path).toBe("team/topics/index.md");
   });
 
+  it("distinguishes the configured vault folder from paths for read_okf_document", async () => {
+    const root = "Work/Team Library";
+    const vault = makeApp({
+      "Knowledge/team/index.md": "Old index",
+      "Knowledge/team/details.md": "Old rules",
+      [`${root}/team/index.md`]: "[Rules](./details.md)",
+      [`${root}/team/details.md`]: "Current rules",
+      [`${root}/group/second/index.md`]: "Another index",
+    });
+    const ids = ["team", "group/second"];
+    const prompt = await buildOkfSystemPrompt(vault, "Work\\Team Library/", ids);
+    expect(prompt).toContain('Knowledge folder (vault-relative): "Work/Team Library"');
+    expect(prompt).toContain('Bundle folder (vault-relative): "Work/Team Library/team"');
+    expect(prompt).toContain('Bundle folder (vault-relative): "Work/Team Library/group/second"');
+    expect(prompt).toContain("bundle-relative");
+    expect(prompt).not.toContain("Knowledge/");
+    expect(prompt).not.toContain("Old index");
+    const result = await executeReadOkfDocumentTool(vault, root, ids, "team", "./details.md");
+    expect(result).toMatchObject({ path: "details.md", body: "Current rules" });
+    expect(await executeReadOkfDocumentTool(vault, root, ids, "team", result.path as string, 1, 1))
+      .toMatchObject({ path: "details.md", body: "Current rules" });
+    expect(await executeReadOkfDocumentTool(vault, root, ids, "team", "Knowledge/team/details.md"))
+      .toMatchObject({ error: expect.stringContaining("bundle-relative") });
+  });
+
+  it("shows an empty bundleId and the folder itself for a root index", async () => {
+    const vault = makeApp({ "Docs/index.md": "[Rules](rules.md)", "Docs/rules.md": "Rule" });
+    const prompt = await buildOkfSystemPrompt(vault, "Docs", [""]);
+    expect(prompt).toContain('bundleId=""');
+    expect(prompt).toContain('Bundle folder (vault-relative): "Docs"');
+    expect(await executeReadOkfDocumentTool(vault, "Docs", [""], "", "rules.md"))
+      .toMatchObject({ path: "rules.md", body: "Rule" });
+  });
+
   it("does not expose nested indexes as bundles", async () => {
     await expect(discoverOkfBundles(app, "Knowledge")).resolves.toEqual([{ id: "team", name: "Team Guide" }]);
   });
@@ -84,6 +118,7 @@ describe("dynamic OKF loading", () => {
   it("loads built-in documents on demand", async () => {
     const prompt = buildBuiltinOkfSystemPrompt();
     expect(prompt).toContain(`bundleId=${BUILTIN_OKF_BUNDLE_ID}`);
+    expect(prompt).not.toContain("vault-relative):");
     expect(prompt).not.toContain("# OKF knowledge sources");
     const doc = await readOkfDocument(app, null, BUILTIN_OKF_BUNDLE_ID, "features/okf.md");
     expect(doc?.body).toContain("progressive-disclosure documents");
@@ -94,4 +129,37 @@ describe("dynamic OKF loading", () => {
 
     expect(result).toMatchObject({ body: "First paragraph.\n\n- item one\n", startLine: 3, endLine: 5, totalLines: 6 });
   });
+});
+
+describe("external OKF paths", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["/private/example", "C:\\private\\example", "\\\\host\\private\\example"])(
+    "keeps %s out of model prompts and file errors",
+    async root => {
+      const readdir = vi.fn().mockResolvedValue([
+        { name: "index.md", isDirectory: () => false, isFile: () => true },
+      ]);
+      const readFile = vi.fn().mockResolvedValue("External index");
+      vi.stubGlobal("window", { require: () => ({ promises: { readdir, readFile } }) });
+      const app = makeApp({});
+      const prompt = await buildOkfSystemPrompt(app, root, [""]);
+      expect(prompt).toContain("External index");
+      expect(prompt).not.toContain("private");
+      expect(prompt).not.toContain("vault-relative):");
+
+      const error = new Error(`EACCES: ${root}`);
+      readFile.mockRejectedValue(error);
+      const fileError = await buildOkfSystemPrompt(app, root, [""]);
+      expect(fileError).not.toContain("private");
+      expect(fileError).toContain("Failed to load");
+      const toolError = await executeReadOkfDocumentTool(app, root, [""], "", "index.md");
+      expect(toolError.error).toBeTruthy();
+      expect(toolError.error).not.toContain("private");
+      readdir.mockRejectedValue(error);
+      const directoryError = await buildOkfSystemPrompt(app, root, [""]);
+      expect(directoryError).not.toContain("private");
+      expect(directoryError).toContain("Failed to load");
+    },
+  );
 });

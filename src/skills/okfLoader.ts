@@ -53,7 +53,12 @@ const ONTOLOGY_QUERY_GUIDE =
   "Set individuals and concepts to the targets of the question. Never put the answer in types. " +
   "Read the status for the requested individual and concept together. Cite its sources and ask about missing facts only if that pair is unknown.";
 const OKF_ONTOLOGY_PROMPT_NOTE = "\n\nThis bundle has an ontology (ontology.md). Use its bundleId. " + ONTOLOGY_QUERY_GUIDE;
-const OKF_SYSTEM_PROMPT_INTRO = "The following Open Knowledge Format (OKF) knowledge bundles are active. Each bundle section below is only that bundle's index document (its table of contents) — not the full knowledge base. When the index alone doesn't give enough detail to answer, call the read_okf_document tool with the bundleId shown in the section heading and a document path referenced in that index (leading slashes are fine) to fetch that document's full content. Prefer these curated bundles' definitions, relationships, and documented procedures when answering domain questions. If relevant knowledge may exist outside these indexes, use vault tools or semantic search when available before guessing.";
+const OKF_SYSTEM_PROMPT_INTRO =
+  "The following Open Knowledge Format (OKF) bundles are active. Each section contains only the bundle's index. " +
+  "Prefer these curated sources for domain questions. To read a linked document, use read_okf_document when available. " +
+  "Pass the exact bundleId from the heading and a bundle-relative path such as rules.md. " +
+  "The tool resolves the folder. Never prepend the Knowledge folder or bundleId to the path. " +
+  "For information outside the bundles, use vault tools or semantic search when available.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -205,9 +210,9 @@ function toDocument(refPath: string, content: string): OkfDocument {
   };
 }
 
-function formatIndexSection(bundleId: string, bundleName: string, index: OkfDocument): string {
+function formatIndexSection(bundleId: string, bundleName: string, index: OkfDocument, location: string): string {
   const description = index.description ? ` - ${index.description}` : "";
-  return `\n## OKF bundle: ${bundleName} (bundleId=${bundleId})${description}\n${index.body}`;
+  return `\n## OKF bundle: ${bundleName} (bundleId=${bundleId || '""'})${description}\n${location}\n${index.body}`;
 }
 
 /** Read only selected indexes for pre-chat selection. Scan the external root once. */
@@ -229,7 +234,7 @@ export async function loadOkfRoutingIndexes(app: App, root: string | null, ids: 
 export function buildBuiltinOkfSystemPrompt(): string {
   const index = builtinOkf.documents.find(doc => doc.path.toLowerCase() === "index.md");
   if (!index) return "";
-  return `\n\n${OKF_SYSTEM_PROMPT_INTRO}\n${formatIndexSection(builtinOkf.id, builtinOkf.name, index)}`;
+  return `\n\n${OKF_SYSTEM_PROMPT_INTRO}\n${formatIndexSection(builtinOkf.id, builtinOkf.name, index, "Built-in help. Use read_okf_document only.")}`;
 }
 
 /**
@@ -246,26 +251,41 @@ export async function buildOkfSystemPrompt(
   if (selectedBundleIds.length === 0) return "";
 
   const sections: string[] = [];
+  const vaultRoot = vaultKnowledgePath(root);
+  const source = vaultRoot
+    ? `Knowledge folder (vault-relative): ${JSON.stringify(vaultRoot)}\n` +
+      "If read_okf_document is unavailable and vault reads are allowed, resolve links under the listed bundle folder. Never guess a default folder."
+    : "These bundles are outside the vault. Use read_okf_document only.";
 
   let refs: MarkdownRef[];
   try {
     refs = await listMarkdown(app, root);
-  } catch (e) {
-    return `\n\n${OKF_SYSTEM_PROMPT_INTRO}\n\nFailed to load OKF bundles from ${root}: ${e instanceof Error ? e.message : String(e)}`;
+  } catch {
+    // Filesystem errors can include the absolute path of a private directory.
+    return "\n\nFailed to load the configured OKF folder. Do not guess its location.";
   }
 
   for (const bundleId of selectedBundleIds) {
     const indexPath = bundleId ? `${bundleId}/index.md` : "index.md";
     const indexRef = refs.find(ref => ref.path.toLowerCase() === indexPath.toLowerCase());
     if (!indexRef) continue;
-    const index = toDocument(indexRef.path, await indexRef.read());
+    const location = vaultRoot
+      ? `Bundle folder (vault-relative): ${JSON.stringify([vaultRoot, dirOf(indexRef.path)].filter(Boolean).join("/"))}`
+      : "External bundle.";
+    let index: OkfDocument;
+    try {
+      index = toDocument(indexRef.path, await indexRef.read());
+    } catch {
+      sections.push(`\nFailed to load the index for OKF bundleId=${JSON.stringify(bundleId)}.`);
+      continue;
+    }
     const name = index.title || bundleId.split("/").pop() || rootBasename(root);
     const ontologyPath = ontologyRefPath(bundleId).toLowerCase();
     const hasOntology = options.ontologyTools === true && refs.some(ref => ref.path.toLowerCase() === ontologyPath);
-    sections.push(formatIndexSection(bundleId, name, index) + (hasOntology ? OKF_ONTOLOGY_PROMPT_NOTE : ""));
+    sections.push(formatIndexSection(bundleId, name, index, location) + (hasOntology ? OKF_ONTOLOGY_PROMPT_NOTE : ""));
   }
 
-  return sections.length > 0 ? `\n\n${OKF_SYSTEM_PROMPT_INTRO}\n${sections.join("\n")}` : "";
+  return sections.length > 0 ? `\n\n${OKF_SYSTEM_PROMPT_INTRO}\n${source}\n${sections.join("\n")}` : "";
 }
 
 function normalizeDocumentPath(path: string): string | null {
