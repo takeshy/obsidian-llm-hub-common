@@ -59,7 +59,7 @@ Click **Review and save** on the validation card above the reply. Scroll up if t
 
 1. Check **Concepts and relationships** to verify that the parsed condition (e.g. `Order total (JPY) ≥ 5000`) matches your intent.
 2. Optionally click **Edit comments** to add human-readable notes.
-3. Enter a **New note path (`.md`)** (e.g. `Ontologies/Free Shipping.md`) and click **Save and use in chat** to save the note and attach it to the current chat in one step.
+3. Enter a **New note path (`.md`)** (e.g. `Knowledge/Free Shipping.md`) and click **Save and use in chat** to save the note and attach it to the current chat in one step.
 
 ---
 
@@ -81,7 +81,7 @@ Attach saved ontologies or OKF bundles to any conversation from the **Knowledge*
 - Click **`+`** to open the Knowledge selector:
   - **All / OKF / Ontologies**: Filter by type or search by keyword.
   - **OKF**: Built-in or vault OKF bundles (bundles that include `ontology.md` show an `Ontology` badge).
-  - **Ontologies**: Auto-discovered ontology files in your vault (`.jsonld` files, files under `Ontologies/`, files named `ontology` / `*.ontology`, or Markdown notes with `type: Ontology` frontmatter).
+  - **Ontologies**: Ontology files under the shared **Knowledge folder** (default `Knowledge`), including subfolders (`.jsonld` files, files under `Ontologies/`, files named `ontology` / `*.ontology`, or Markdown notes with `type: Ontology` frontmatter). The list is available even when OKF is off.
   - **Choose a vault file (`.md`, `.jsonld` or `.json`)**: Pick any file in the vault manually.
   - **Create an ontology**: Open the Ontology Workbench modal to write or draft a new ontology.
 - Click **`×`** on a chip to remove it from the chat.

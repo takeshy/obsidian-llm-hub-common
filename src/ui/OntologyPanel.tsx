@@ -13,9 +13,11 @@ import { OntologyDiff } from "./OntologyDiff.js";
 import { ontologyTarget, overwriteOntology, readTarget, updatedDocument, type OntologyTarget } from "./ontologyUpdate.js";
 import { t, getLocale } from "../i18n/index.js";
 import type { ToolCall, ToolResult } from "../core/message.js";
+import { DEFAULT_KNOWLEDGE_FOLDER, vaultKnowledgePath } from "../skills/knowledgeFolder.js";
 
 export interface OntologyChat {
   app: App;
+  knowledgeFolder?(): string;
   files: readonly TFile[];
   select(file: TFile): void;
   remove(file: TFile): void;
@@ -100,7 +102,8 @@ interface PanelProps {
 function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
   const [raw, setRaw] = useState(() => content == null ? pretty(example) : extractOntologyJSON(content) ?? content);
   const [original, setOriginal] = useState(content);
-  const [path, setPath] = useState(t("ontology.new") + ".md");
+  const folder = vaultKnowledgePath(chat.knowledgeFolder?.() ?? DEFAULT_KNOWLEDGE_FOLDER);
+  const [path, setPath] = useState((folder ? folder + "/" : "") + t("ontology.new") + ".md");
   const [initial, setInitial] = useState(() => content == null ? exampleTest : ontologyTestText(content) ?? starter);
   const [facts, setFacts] = useState(initial);
   const [result, setResult] = useState<EvaluationResult | null>(null);
@@ -184,8 +187,10 @@ function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
   const save = async () => {
     if (!checked.ok || busy || target) return;
     const newPath = normalizePath(path.trim());
+    const parent = newPath.substring(0, newPath.lastIndexOf("/"));
     if (!/^[^/].*\.md$/i.test(newPath) || /(^|\/)\./.test(newPath) || /[:*?"<>|]/.test(newPath)
-      || vault.getAbstractFileByPath(newPath) || (newPath.includes("/") && !vault.getFolderByPath(newPath.slice(0, newPath.lastIndexOf("/"))))) {
+      || vault.getAbstractFileByPath(newPath) || (parent && !vault.getFolderByPath(parent)
+        && (parent !== folder || vault.getAbstractFileByPath(parent)))) {
       setError(t("ontology.badPath")); return;
     }
     setBusy(true);
@@ -202,6 +207,7 @@ function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
         title: checked.schema.title || newPath.split("/").pop()!.slice(0, -3),
         ...(hasTest ? { facts: parseCases(facts) } : {}),
       });
+      if (parent && parent === folder && !vault.getFolderByPath(parent)) await vault.createFolder(parent);
       const created = await vault.create(newPath, doc);
       chat.select(created);
       close();

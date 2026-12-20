@@ -25,8 +25,8 @@ const ontologyJson = readFileSync(new URL("./fixtures/shori-kubun.json", import.
 const ontologyMd = ontologyDocument(schemaFromJSON(ontologyJson));
 
 function makeApp(files: Record<string, string>): App {
-  const entries = Object.keys(files).map(path => ({ path }));
-  return { vault: { getMarkdownFiles: () => entries, cachedRead: async (file: { path: string }) => files[file.path] } } as unknown as App;
+  const entries = Object.keys(files).map(path => ({ path, extension: "md" }));
+  return { vault: { getFolderByPath: (root: string) => ({ children: entries.filter(f => f.path.startsWith(root + "/")) }), cachedRead: async (file: { path: string }) => files[file.path] } } as unknown as App;
 }
 
 const app = makeApp({

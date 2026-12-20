@@ -5,6 +5,7 @@ import { BookOpen, Diamond } from "lucide-preact";
 import { ChipSelector, type ChipChoice } from "../ChipSelector.js";
 import { t } from "../i18n/index.js";
 import type { OkfBundle } from "../skills/okfLoader.js";
+import { DEFAULT_KNOWLEDGE_FOLDER, knowledgeFiles } from "../skills/knowledgeFolder.js";
 import { inspectOntology, OntologyContext, showOntology, type OntologyChat } from "./OntologyPanel.js";
 
 const supported = (file: TFile) => /^(md|jsonld|json)$/i.test(file.extension);
@@ -69,7 +70,7 @@ export function registerOntologyCommands(plugin: Plugin, reveal: () => Promise<v
   }));
 }
 
-export function useOntologyChat(plugin: Plugin, draft: OntologyChat["draft"]) {
+export function useOntologyChat(plugin: Plugin, draft: OntologyChat["draft"], getKnowledgeFolder?: () => string) {
   const [files, setFiles] = useState<TFile[]>([]);
   const clear = useCallback(() => setFiles([]), []);
   const remove = useCallback((file: TFile) => setFiles(prev => prev.filter(f => f !== file)), []);
@@ -84,7 +85,10 @@ export function useOntologyChat(plugin: Plugin, draft: OntologyChat["draft"]) {
   }, [plugin, remove]);
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const folderRef = useRef(getKnowledgeFolder);
+  folderRef.current = getKnowledgeFolder;
   const chat = useMemo(() => ({
+    knowledgeFolder: () => folderRef.current?.() || DEFAULT_KNOWLEDGE_FOLDER,
     app: plugin.app, files, select, remove, draft: (source?: string) => draftRef.current(source), clear,
   }), [plugin, files, select, remove, clear]);
   useLayoutEffect(() => {
@@ -105,8 +109,8 @@ class PickFile extends FuzzySuggestModal<TFile> {
 }
 
 /** Consult cached metadata only when opened. Other notes can always be picked explicitly. */
-export function discoverOntologies(app: App) {
-  return app.vault.getFiles().filter(file => {
+export function discoverOntologies(app: App, root = DEFAULT_KNOWLEDGE_FOLDER) {
+  return knowledgeFiles(app, root).filter(file => {
     if (!supported(file)) return false;
     if (file.extension.toLowerCase() === "jsonld" || /^(?:ontology|.+\.ontology)$/i.test(file.basename) || /(^|\/)Ontologies\//i.test(file.path)) return true;
     return file.extension === "md" && markedOntology(app, file);
@@ -148,7 +152,7 @@ export function KnowledgeSelector({ classPrefix: p, bundles, activeBundleIds, on
       { id: "okf", label: "OKF" }, { id: "files", label: t("ontology.files") },
     ] }}
     choices={choices} activeIds={[...activeBundleIds.map(id => "okf:" + id), ...files.map(file => "file:" + file.path)]}
-    onOpen={() => setDiscovered(discoverOntologies(app))} onClose={() => setDiscovered([])}
+    onOpen={() => setDiscovered(discoverOntologies(app, chat.knowledgeFolder?.()))} onClose={() => setDiscovered([])}
     actions={[
       { label: t("ontology.pick"), run: () => new PickFile(chat).open() },
       { label: t("ontology.create"), run: () => showOntology(chat) },

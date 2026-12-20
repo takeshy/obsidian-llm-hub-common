@@ -22,8 +22,8 @@ vi.mock("obsidian", () => ({
 }));
 
 const makeFile = (path: string) => ({ path, basename: path.split("/").pop()!.split(".")[0], extension: path.split(".").pop() }) as TFile;
-const note = makeFile("Rules/Assets.md");
-const files = [note, makeFile("Notes/Tax.jsonld"), makeFile("Notes/Other.md")];
+const note = makeFile("Knowledge/Assets.md");
+const files = [note, makeFile("Knowledge/Tax.jsonld"), makeFile("Notes/Other.md")];
 const schema = JSON.stringify({
   "@context": { ex: "https://example.org/#", owl: "http://www.w3.org/2002/07/owl#" },
   "@graph": [{ "@id": "ex:Item", "@type": "owl:Class" }],
@@ -31,7 +31,9 @@ const schema = JSON.stringify({
 
 function mockChat(): OntologyChat {
   const vault = {
-    getFiles: () => files,
+    getFiles: vi.fn(() => files),
+    getFolderByPath: vi.fn((root: string) => root === "Knowledge" ? { children: files.filter(f => f.path.startsWith("Knowledge/")) } : null),
+    createFolder: vi.fn(),
     getFileByPath: (path: string) => files.find(f => f.path === path),
     getAbstractFileByPath: (path: string) => files.find(f => f.path === path),
     cachedRead: vi.fn(async () => schema),
@@ -58,16 +60,42 @@ afterEach(() => {
 describe("ontology UI", () => {
   it("picks a standalone note with no OKF configured and does not read unrelated files", async () => {
     const chat = mockChat();
-    expect(discoverOntologies(chat.app)).toEqual([files[1], note]);
+    expect(discoverOntologies(chat.app)).toEqual([note, files[1]]);
     act(() => render(h(OntologyContext.Provider, { value: chat },
       h(KnowledgeSelector, { bundles: [], activeBundleIds: [], onToggleBundle: vi.fn(), classPrefix: "test" })), root));
     act(() => root.querySelector("button")!.click());
     expect(document.body.textContent).toContain("資産");
     expect(chat.app.vault.cachedRead).not.toHaveBeenCalled();
+    expect(chat.app.vault.getFiles).not.toHaveBeenCalled();
     const choice = Array.from(document.querySelectorAll("label")).find(el => el.textContent?.includes("資産"))!;
     await act(async () => { choice.querySelector("input")!.click(); });
     expect(chat.select).toHaveBeenCalledWith(note);
     expect(chat.app.vault.cachedRead).toHaveBeenCalledTimes(1);
+  });
+
+  it("discovers only the configured subtree, even when its name is a vault prefix", () => {
+    const chat = mockChat();
+    const inside = makeFile("Team/Rules/jp-tax-okf/ontologies/asset.md");
+    const other = makeFile("Team/Rules/index.md");
+    const folder = { children: [{ children: [{ children: [inside] }] }, other] };
+    vi.mocked(chat.app.vault.getFolderByPath).mockImplementation(root =>
+      root === "Team/Rules" ? folder as any : null);
+    expect(discoverOntologies(chat.app, "Team\\Rules/")).toEqual([inside]);
+    for (const root of ["Team/Rule", "Missing", "../Team/Rules", "/", "C:/outside", ""]) {
+      expect(discoverOntologies(chat.app, root)).toEqual([]);
+    }
+    expect(chat.app.vault.getFiles).not.toHaveBeenCalled();
+    expect(chat.app.vault.cachedRead).not.toHaveBeenCalled();
+  });
+
+  it("creates a new ontology in the configured folder when it does not exist yet", async () => {
+    const chat = { ...mockChat(), knowledgeFolder: () => "Team/Rules" };
+    act(() => showOntology(chat));
+    expect(document.querySelector("input")!.value).toMatch(/^Team\/Rules\//);
+    await act(async () => Array.from(document.querySelectorAll("button")).find(b =>
+      b.textContent === "保存してチャットで使用")!.click());
+    expect(chat.app.vault.createFolder).toHaveBeenCalledWith("Team/Rules");
+    expect(chat.app.vault.create).toHaveBeenCalledWith(expect.stringMatching(/^Team\/Rules\//), expect.any(String));
   });
 
   it("tests a draft offline, refuses overwrites, then saves and activates the new Markdown file", async () => {

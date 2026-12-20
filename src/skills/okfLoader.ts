@@ -1,5 +1,6 @@
 import { parseYaml, type App, type TFile } from "obsidian";
 import { getNodeFs, isAbsolutePath, normalizePathSeparators } from "./pathAccess.js";
+import { knowledgeFiles, vaultKnowledgePath } from "./knowledgeFolder.js";
 
 /** One document of the help bundle a plugin generates and ships with itself. */
 export interface BuiltinOkfDocument {
@@ -109,10 +110,11 @@ function rootBasename(root: string): string {
 }
 
 function listVaultMarkdown(app: App, root: string): MarkdownRef[] {
-  const normalizedRoot = normalizePathSeparators(root).replace(/^\/+|\/+$/g, "");
-  const prefix = normalizedRoot ? `${normalizedRoot}/` : "";
-  return app.vault.getMarkdownFiles()
-    .filter(file => normalizedRoot === "" || file.path === normalizedRoot || file.path.startsWith(prefix))
+  const path = vaultKnowledgePath(root);
+  if (!path) return [];
+  const prefix = path + "/";
+  return knowledgeFiles(app, path)
+    .filter(file => file.extension.toLowerCase() === "md")
     .sort((a, b) => a.path.localeCompare(b.path))
     .map(file => ({ path: file.path.slice(prefix.length), read: () => app.vault.cachedRead(file) }));
 }
