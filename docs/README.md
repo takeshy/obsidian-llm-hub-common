@@ -57,13 +57,13 @@ Consumer plugins pin a prebuilt archive inside `vendor/` so installation works w
 ```json
 {
   "dependencies": {
-    "obsidian-llm-hub-common": "file:vendor/obsidian-llm-hub-common-0.6.1.tgz"
+    "obsidian-llm-hub-common": "file:vendor/obsidian-llm-hub-common-0.7.0.tgz"
   }
 }
 ```
 
 ```bash
-npm install --ignore-scripts --no-audit --no-fund --save-exact ./vendor/obsidian-llm-hub-common-0.6.1.tgz
+npm install --ignore-scripts --no-audit --no-fund --save-exact ./vendor/obsidian-llm-hub-common-0.7.0.tgz
 ```
 
 ### 2. Wire shared CSS into esbuild

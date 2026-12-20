@@ -80,6 +80,8 @@ Tests run completely locally on your device with no AI or API calls.
 
 ### Try the form without editing the note
 
+![Try form tab showing live input fields, immediate verdict, and Add as test button](../images/en/ontology-try-form.png)
+
 1. Open **Try form** and choose a subject. Enter the facts you know. The result and reasoning update as you type. Use **Add row** for repeated items and confirm a complete list only when all items are present.
 2. **Undo** and **Redo** include changes to rows. On a saved note, **Save answers locally** stores one set of answers per note and subject on this device. Use **Restore answers** or **Delete saved answers** when you return. Accounting shares this form and can restore the same answers in the same vault.
 3. **Add as test** appends the facts and proposed expectations to the test editor. Check the expected results before saving the Markdown note. For a standalone JSON-LD file, use **Copy test JSON**. **Copy decision report as Markdown** includes the selected subject's inputs, reasoning and available sources.
