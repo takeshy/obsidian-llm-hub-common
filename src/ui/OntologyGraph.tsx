@@ -2,10 +2,10 @@ import { useState } from "preact/hooks";
 import type { FillerJSON, SchemaJSON } from "onto-ts";
 import { t } from "../i18n/index.js";
 
-const symbols: Record<string, string> = { lt: "<", lte: "≤", gt: ">", gte: "≥", length: "=", minLength: "≥", maxLength: "≤" };
+import { OntologyCondition } from "./OntologyCondition.js";
 
 /** Render the same parsed class expressions used for inference. Named links stop recursion at cycles. */
-export function OntologyGraph({ model }: { model: SchemaJSON }) {
+export function OntologyGraph({ model, onApply }: { model: SchemaJSON; onApply: (jsonld: string) => void }) {
   const [focus, setFocus] = useState("");
   const names = Object.keys(model.concepts);
   const active = names.includes(focus) ? focus : "";
@@ -23,17 +23,17 @@ export function OntologyGraph({ model }: { model: SchemaJSON }) {
     }
     const prop = model.properties?.[rule.property];
     const target = "isA" in rule ? rule.isA : undefined;
-    const count = "count" in rule ? (/min/i.test(rule.op) ? "≥ " : /max/i.test(rule.op) ? "≤ " : "= ") + rule.count : null;
     const quantifier = (rule.op === "all" || rule.op === "dataAll") ? t("ontology.every")
       : (rule.op === "some" || rule.op === "dataSome") && !prop?.functional ? t("ontology.some") : "";
     return <li key={key}>
       <div>
         <span title={rule.property}>{prop?.label ?? rule.property}</span>
         {quantifier && <small>{quantifier}</small>}
-        {count && <b>{t("ontology.count")} {count}</b>}
+        {"count" in rule && <OntologyCondition model={model} rule={rule} field="count" value={rule.count} onApply={onApply} />}
         {"range" in rule && Object.entries(rule.range).map(([op, value]) =>
-          <b key={op}>{/length/i.test(op) && t("ontology.length") + " "}{symbols[op]} {String(value)}</b>)}
-        {"value" in rule && <b>= {JSON.stringify(rule.value)}{rule.includeNarrower && " " + t("ontology.narrower")}</b>}
+          <OntologyCondition key={op} model={model} rule={rule} field={op} value={value} onApply={onApply} />)}
+        {"value" in rule && <><OntologyCondition model={model} rule={rule} field="value" value={rule.value} onApply={onApply} />
+          {rule.includeNarrower && <small>{t("ontology.narrower")}</small>}</>}
         {"notA" in rule && <>{t("ontology.not")} {reference(rule.notA)}</>}
         {typeof target === "string" && <>→ {reference(target)}</>}
       </div>

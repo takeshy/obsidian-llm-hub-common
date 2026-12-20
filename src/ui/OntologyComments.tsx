@@ -1,5 +1,5 @@
 import { useMemo, useState } from "preact/hooks";
-import { extractOntologyJSON, validateOntology, type SchemaJSON } from "onto-ts";
+import { extractOntologyJSON, schemaToJSON, validateOntology, type SchemaJSON } from "onto-ts";
 import type { TFile, Vault } from "obsidian";
 import { t } from "../i18n/index.js";
 
@@ -38,16 +38,36 @@ function editableComments(raw: string, model: SchemaJSON) {
     const name = expand(String(node["@id"])).slice(model.prefix.length);
     const concept = kind === owl + "Class" ? model.concepts[name] : undefined;
     const key = Object.keys(node).find(k => expand(k) === rdfs + "comment") ?? predicate;
-    fields.push({ node, key, label: concept ? concept.label ?? name : t("ontology.whole"),
+    fields.push({ node, key, id: concept ? name : null, label: concept ? concept.label ?? name : t("ontology.whole"),
       value: (concept ? concept.comment : model.comment) ?? "" });
   }
   if (!hasHeader) {
     const node: Node = { "@id": model.prefix, "@type": owl + "Ontology" };
-    fields.unshift({ node, key: predicate, label: t("ontology.whole"), value: "" });
+    fields.unshift({ node, key: predicate, id: null, label: t("ontology.whole"), value: "" });
     graph.unshift(node);
   }
   if (fields.length !== Object.keys(model.concepts).length + 1) return null;
   return { doc, fields };
+}
+
+/** A generated replacement may leave out the user's annotations. Keep missing
+ * comments on the ontology and on classes with unchanged names. */
+export function keepOntologyComments(before: string, raw: string, model: SchemaJSON) {
+  const old = validateOntology(before);
+  if (!old.ok) return raw;
+  const previous = editableComments(extractOntologyJSON(before) ?? before, schemaToJSON(old.schema));
+  const next = editableComments(raw, model);
+  if (!previous || !next) return raw;
+  let changed = false;
+  for (const { id, node, key } of next.fields) {
+    if (node[key] != null) continue;
+    const field = previous.fields.find(f => f.id === id);
+    if (field && field.node[field.key] != null) {
+      node[key] = field.node[field.key];
+      changed = true;
+    }
+  }
+  return changed ? JSON.stringify(next.doc, null, 2) : raw;
 }
 
 export function OntologyComments({ raw, model, vault, file, onChange }: Props) {

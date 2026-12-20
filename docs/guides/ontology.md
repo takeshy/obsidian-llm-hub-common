@@ -53,7 +53,7 @@ Send your rules and boundary test cases in plain language. The AI drafts the ont
 
 ### Step 3: Review the Diagram and Save to Your Vault
 
-Click **Review and save** on the validation card to open the creation preview modal:
+Click **Review and save** on the validation card above the reply. Scroll up if the reply is long.
 
 ![Review and save dialog showing the concept diagram, file path input, and Save and use in chat button](../images/en/ontology-review-save.png)
 
@@ -67,7 +67,7 @@ Click **Review and save** on the validation card to open the creation preview mo
 
 If you already have policy or handbook notes in your vault, you don't need to retype them:
 
-- **From an existing Markdown note**: Right-click the note (or open the Command Palette while viewing it) and choose **Generate an ontology from this note**. Its content is sent to chat so the AI can extract the rules and validate a draft.
+- **From an existing Markdown note** — Right-click the note in the File explorer on the left and choose **Generate an ontology from this note**. Review the instructions and note text in the chat input, edit as needed, then send the message.
 - **From an OKF bundle (with source citations)**: Select the bundle under **Knowledge → `+` → OKF**, enable the `okf-ontology` skill, and ask the AI to compile rules from the bundle's documents with citations. Save the validated note as `ontology.md` next to the bundle's `index.md` so classification cards cite the original policy documents.
 
 ---
@@ -97,7 +97,7 @@ With one or more ontologies active in **Knowledge**, just ask a question natural
 
 1. The AI calls `describe_ontology` to inspect exact concept and property names.
 2. It translates your question into a facts JSON and calls `classify_with_ontology`.
-3. Under the assistant's reply, a **Classification Card** renders the deterministic status (`Applies` / `Does not apply` / `Unknown`), explanation, **Missing facts**, **Source** citation, and an **Open ontology** button.
+3. In the **Classification Card** above the reply, expand the status (`Applies` / `Does not apply` / `Unknown`) to see the explanation and any missing facts or sources. For a selected standalone note, the card also shows **Open ontology**.
 4. When a required fact is missing (as above), the AI does not guess — it reports **Unknown** and asks for the exact missing detail (purchase count). Once you reply with the missing value, it re-runs the engine and returns **Applies** or **Does not apply**.
 
 ---
@@ -119,17 +119,25 @@ Clicking an ontology chip (or running **Validate ontology** from the file menu /
 
 ---
 
-## 6. Testing Rules Locally Without AI
+## 6. Testing rules in the diagram
 
-Inside the **Test ontology** section of the Workbench modal, you can verify rules locally as many times as you want (no LLM call, no API cost, and **the existing note is never modified**):
+Right-click an ontology note and select **Test ontology** to open **Diagram** alongside the results. All test cases in the note run on your device without AI or API calls.
 
-![Local ontology test runner showing expected vs. actual results](../images/en/ontology-test-result.png)
+### Try a different free shipping threshold
 
-1. If the note includes a `json` test block, it loads automatically (`Loaded test data from this note.`). Available property names and types (e.g. `total (integer)`) are listed above the editor.
-2. Click **Run locally** to evaluate via `onto-ts`.
-3. If `"expected"` is provided, a **comparison table** shows `✓` / `✗` for each `(individual, concept)` pair alongside the total pass count (e.g. `3 of 3 matched`).
-4. Expand **Results and explanations** to inspect explanations, **Missing facts**, and **Source** citations.
-5. Edit values in **Test data (JSON)** to try edge cases (e.g. `4999` → `5000`), then click **Reset to defaults** to restore the saved inputs.
+1. In the example from section 1, an order of 4,999 does not qualify, 5,000 qualifies and a missing total is unknown. All three results match their expectations.
+2. Click `≥ 5000` in **Diagram**, change it to `4000` and choose **Apply**. The expected results stay fixed. Only the order of 4,999 changes to **Applies**, so its row now shows ✗.
+3. Select a result to see the explanation and any sources. If an **Unknown** result shows a question, enter a total and click **Try value**. This leaves the test data unchanged.
+
+![Example comparison of expected and actual results](../images/en/ontology-test-result.png)
+
+### Add test cases
+
+- In **Test cases**, select **Duplicate** and then **Edit** on a card to change the inputs and expected results. **JSON** accepts a single test object or an array of cases.
+- **＋ Add boundary tests** generates cases just below, at and just above a number or date boundary. A threshold of 4,000 gives 3,999, 4,000 and 4,001. The current rules supply the proposed expectations. Check them against the requirements before saving.
+- **Rule coverage** and **Concept coverage** show how much your assertions exercise. Expand **Untested items** to see what remains.
+
+**Reset to defaults** restores the test data and keeps your rule edits. Select **Review changes** → **Overwrite file** to save. If you edited only the test JSON, click **Edit rules and tests** first. Close without saving to discard your experiments.
 
 ---
 
@@ -139,7 +147,7 @@ Notes generated by AI are plain Obsidian Markdown files with three parts:
 
 1. `type: Ontology` in YAML frontmatter (optional `title:` sets the chip display name).
 2. One ```` ```jsonld ```` code block holding the OWL rules in JSON-LD 1.1.
-3. Optionally, one ```` ```json ```` code block with a top-level `"individuals"` object (and optional `"expected"` map) for local test defaults.
+3. Optionally, one ```` ```json ```` code block per test case with a top-level `"individuals"` object and an optional `"expected"` map. Each block is independent. An ID reused in another block refers to a different individual.
 
 ````markdown
 ---
@@ -174,14 +182,27 @@ title: Sample 01 Free Shipping
 
 ## 8. File Menu & Command Palette Shortcuts
 
-Right-click any `.md`, `.jsonld`, or `.json` file (or open the Command Palette while viewing one) for four quick actions, even when the chat sidebar is closed:
+These four actions are available even when the chat sidebar is closed.
+
+- **File explorer** — Right-click a `.md`, `.jsonld`, or `.json` file in the list on the left. Use this menu to start from an ordinary note.
+- **Markdown editor** — Right-click in the note body. The four actions appear only in notes with `type: Ontology` in frontmatter or a valid ontology definition in a code block.
+- **Command Palette** — Open the file and search for “ontology”.
 
 | Action | What it does |
 | --- | --- |
 | **Use this ontology in chat** | Validates the file and attaches it to the active chat's Knowledge row (opens the Workbench if invalid). |
 | **Validate ontology** | Opens the Workbench modal showing validation, lint warnings, and the concept diagram. |
-| **Test ontology** | Opens the Workbench modal with the local Test Runner expanded. |
-| **Generate an ontology from this note** | Sends the active note's content to chat so the AI can draft an ontology from it. |
+| **Test ontology** | Opens the diagram and runs every test case in the note. |
+| **Generate an ontology from this note** | Fills the chat input with the note and instructions for you to review before sending. |
+
+## 9. Review and overwrite an existing ontology
+
+1. Select the ontology under **Knowledge** and ask “Change the free shipping threshold from ¥5,000 to ¥3,000 and re-test.”
+2. Click **Review and save** on the validation card. Under **Save to**, switch from **New note** to the file you want to update. Check the path if several files are selected.
+3. Click **Review changes**. Compare the removed (−) and added (+) lines and check the results of the tests that will be saved. Choose **Back to editing** to revise the draft.
+4. Click **Overwrite file** to apply the reviewed changes. If the file changes during review, the plugin stops the save. Reopen it to compare against the latest version.
+
+To edit manually, click the note name in **Knowledge** or choose **Validate ontology**, then click **Edit rules and tests** and continue from step 3. Markdown properties and surrounding text are preserved. Leave test data blank to keep the existing tests. Files ending in `.jsonld` or `.json` store rules only.
 
 ---
 
@@ -190,6 +211,6 @@ Right-click any `.md`, `.jsonld`, or `.json` file (or open the Command Palette w
 - **Why did it return "Unknown" instead of "Does not apply"?**  
   Suppose a rule requires `total >= 3000` **and** `purchases >= 5`. If you only provide `total = 4500`, the buyer might actually have 10 purchases. Under the Open-World Assumption, missing data is never assumed to be `0` or `false` — the engine returns **Unknown** and lists the exact missing fact so the AI can ask for it.
 - **How do I update a rule later?**  
-  Keep the ontology active in chat and ask in plain language (e.g. *"Change the free shipping threshold from ¥5,000 to ¥3,000 and re-test"*). To add explanatory notes only, use **Edit comments** in the Workbench modal.
+  Follow section 9 to review the changes and confirm the overwrite. For annotations alone, use **Edit comments** in the Workbench.
 - **Can I select multiple ontologies at the same time?**  
   Yes — select multiple chips in the **Knowledge** row, and the AI will consult the relevant ontology for each question.

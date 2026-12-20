@@ -1116,7 +1116,8 @@ Generate compact onto-schema/1 only as the tool argument. Use an absolute IRI pr
 The tool converts the draft into an OWL graph in a jsonld block. Save its returned document exactly.
 Use synthetic boundary cases in the facts argument of the final validation. Include a top-level "expected" map beside "individuals", e.g. {"individuals":{"i1":{"values":{}}},"expected":{"i1":{"SmallAsset":"unknown"}}}.
 Choose entailed, refuted or unknown from the source before running the test. Check that each actual result matches the expected one. Investigate mismatches rather than copying actual results into expectations.
-The returned document stores the test in a separate json block. Keep explanations in chat. Do not add prose, tables, diagrams, the compact draft, or another copy of the rules to the note.
+For independent scenarios pass a JSON array of test objects in facts. Each is saved in its own json block. Keep related individuals together in one case. Preserve every existing case and its expected results when revising the rules unless the user asks to change them.
+Keep explanations in chat. Do not add prose, tables, diagrams, the compact draft, or another copy of the rules to the note.
 Preserve user comments. Optional "comment" strings on the draft and on individual concepts become rdfs:comment in JSON-LD. Use them only for supplied context, never to restate conditions or to determine outcomes.
 
 \`\`\`json
@@ -1164,6 +1165,7 @@ const ONTOLOGY: BuiltinSkillDefinition = {
 3. Test representative and boundary cases by passing facts (JSON string with individuals and their types and values) to validate_ontology. Check the test results against the expected outcomes. Report missing information.
 4. Offer the validated Markdown document as a standalone note with type: Ontology frontmatter. The user can save and select it from the validation card. Only write or edit notes when requested and permitted. No index.md is needed.
 5. Use describe_ontology and classify_with_ontology with ontologyId for selected standalone files. Keep unknown distinct from refuted.
+6. For an update, preserve unrelated rules, names, comments, sources and tests. Validate the complete revision and its tests. Ask the user to select the existing file under Save to, review the changes and confirm the overwrite. Do not overwrite the file with a note tool or claim it has been saved.
 
 ${ONTOLOGY_FORMAT}`,
   references: [],
@@ -1182,7 +1184,7 @@ You turn the rules of an OKF bundle into an OWL ontology saved as JSON-LD. A pro
 1. Read the bundle index, then every rule document (types such as Tax Rule, Decision Procedure, Concept) with read_okf_document. Note each document's frontmatter \`sources\` (id, resource, title) and thresholds.
 2. Draft the ontology JSON (format below).
 3. Call validate_ontology with the JSON and the bundleId. Fix every reported issue (each has a JSON path) and every warning you can, then validate again until it is valid with no warnings you could fix.
-4. Save the returned \`document\` as the bundle's ontology.md: with create_note at \`suggestedPath\` when the tool gives one (or update_note if it exists). Without \`suggestedPath\` the bundle is outside the vault: show the document and tell the user to save it as ontology.md in the bundle folder.
+4. For a new ontology, offer the validated document as ontology.md in the bundle folder at suggestedPath. For an existing ontology.md, preserve its sources, comments and tests, validate the complete revision, then have the user select the existing file in Review and save, review the changes and confirm the overwrite. Do not overwrite it via a note tool. Without suggestedPath the bundle is outside the vault. Show the document and tell the user to save it as ontology.md in the bundle folder.
 5. Tell the user what the ontology covers and what it leaves out (sums over many items, amounts to compute, unverified provisions).
 
 ${ONTOLOGY_FORMAT}`,

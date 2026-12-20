@@ -75,7 +75,7 @@ needed before release.
 
 ## Consumer packages
 
-The ontology tools use `onto-ts` 0.2.3 from npm. Pin updates with
+The ontology tools use `onto-ts` 0.6.0 from npm. Pin updates with
 `npm install --save-exact onto-ts@<version>` and keep `onto-ts` in
 `bundleDependencies` so the consumer archive includes the runtime and its license. AI drafts use compact
 JSON. The saved Markdown contains one OWL graph in a `jsonld` block. Standalone
@@ -127,8 +127,8 @@ Standalone notes and an OKF bundle's `ontology.md` use `type: Ontology` frontmat
 The dialog draws the rules from the same `jsonld` block that
 [onto-ts](https://github.com/takeshy/onto-ts) evaluates. **Edit comments** stores
 one optional `rdfs:comment` on the ontology and each named class. These comments
-appear in the diagram and have no effect on inference. The first `json` block
-with a top-level `individuals` object supplies the editable test defaults.
+appear in the diagram and have no effect on inference. Each `json` block
+with a top-level `individuals` object supplies an independent test case.
 
 ```json
 {
@@ -138,9 +138,12 @@ with a top-level `individuals` object supplies the editable test defaults.
 ```
 
 Each optional expectation names an individual and a concept. The runner compares
-the requested pairs with the actual classifications after inference. Select the
-ontology in Knowledge, click its name and run the test locally. Editing the test
-in this dialog leaves an existing note unchanged.
+the requested pairs with the actual classifications after inference. Click the
+ontology name in Knowledge or right-click the note and choose **Test ontology**.
+Editing a condition in **Diagram** reruns all cases locally while keeping the
+expectations fixed. **Test cases** lets you duplicate a case or edit its inputs
+and expectations. Review generated boundary tests against your requirements.
+Use **Review changes** and **Overwrite file** to save edits to an existing note.
 
 The `./skills` entry exposes three tools.
 
@@ -155,8 +158,9 @@ Hosts add `ONTOLOGY_TOOLS` next to `read_okf_document`, run them with
 `executeOntologyTool(name, args, createOkfOntologyToolContext(app, root, activeBundleIds))`, and
 pass `{ ontologyTools: true }` to `buildOkfSystemPrompt` so bundles with an ontology tell the model
 to use them. The built-in `okf-ontology` skill compiles a bundle into an ontology with
-`read_okf_document`, `validate_ontology` and `create_note`. Compiled ontologies are cached by
-document content.
+`read_okf_document` and `validate_ontology`. For standalone notes, use the `ontology`
+skill. Both support independent tests and review before saving. Compiled ontologies
+are cached by document content.
 
 ## External Web search and usage
 

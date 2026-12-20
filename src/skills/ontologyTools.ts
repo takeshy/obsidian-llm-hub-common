@@ -1,7 +1,5 @@
 import {
   evaluateFacts,
-  evaluateOntologyTest,
-  extractOntologyFacts,
   extractOntologyJSON,
   ontologyDocument,
   schemaFromJSONLD,
@@ -10,9 +8,9 @@ import {
   validateOntology,
   type EvaluationResult,
   type OntologySummary,
-  type OntologyTestJSON,
   type Schema,
 } from "onto-ts";
+import { ontologyTestText, parseCases, testReport } from "./ontologyTests.js";
 import type { ToolDefinition } from "../core/provider.js";
 
 /** Both selected vault files and OKF bundles use the same reasoning engine. */
@@ -65,7 +63,7 @@ export const VALIDATE_ONTOLOGY_TOOL: ToolDefinition = {
   parameters: {
     type: "object",
     properties: {
-      facts: { type: "string", description: "Optional test saved with this document. " + FACTS_FORMAT +
+      facts: { type: "string", description: "Optional test object or array of independent test objects saved in separate blocks. " + FACTS_FORMAT +
         ' Include expected results as a separate top-level map, e.g. "expected":{"i1":{"ConceptName":"unknown"}}. Values: entailed, refuted, unknown.' },
       ontology: { type: "string", description: "Use a compact onto-schema/1 JSON string for a new draft. Existing definitions can be JSON-LD or Markdown with a jsonld block." },
       bundleId: { type: "string", description: "Bundle the ontology is for; used to suggest where to save it" },
@@ -175,17 +173,17 @@ export async function executeOntologyTool(
     if (!result.ok) return { valid: false, issues: result.issues };
     const bundleId = typeof args.bundleId === "string" ? args.bundleId : null;
     const suggestedPath = bundleId !== null && ctx.activeBundleIds.includes(bundleId) ? ctx.ontologyPath?.(bundleId) ?? null : null;
-    const input = args.facts ?? extractOntologyFacts(args.ontology);
+    const input = args.facts ?? ontologyTestText(args.ontology);
     const facts = parseFacts(input);
-    const test: EvaluationResult | undefined = facts && typeof facts === "object" && "__error" in facts
+    const test: ReturnType<typeof testReport> | undefined = facts && typeof facts === "object" && "__error" in facts
       ? { status: "invalid_facts", issues: [{ path: "$", message: String(facts.__error) }] }
-      : input != null ? evaluateOntologyTest(result.schema, facts, { evidence: false, lang }) : undefined;
+      : input != null ? testReport(result.schema, facts, lang) : undefined;
     return {
       valid: true,
       ...(test ? { test: withFactGuidance(result.schema, test) } : {}),
       warnings: result.lint,
       summary: result.summary,
-      document: ontologyDocument(result.schema, test && test.status !== "invalid_facts" ? { facts: facts as OntologyTestJSON } : {}),
+      document: ontologyDocument(result.schema, test && test.status !== "invalid_facts" ? { facts: parseCases(facts) } : {}),
       ...(suggestedPath ? { suggestedPath } : {}),
     };
   }
@@ -210,7 +208,7 @@ export async function executeOntologyTool(
       return { error: `Unknown concepts: ${unknownConcepts.join(", ")}`, concepts: [...loaded.schema.concepts.keys()] };
     }
     const result = evaluateFacts(loaded.schema, facts, {
-      evidence: false,
+      evidence: false, recursive: true,
       lang,
       ...(individuals ? { individuals } : {}),
       ...(concepts ? { concepts } : {}),

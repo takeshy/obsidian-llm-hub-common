@@ -1,4 +1,5 @@
-import { FuzzySuggestModal, Notice, TFile, type App, type Plugin } from "obsidian";
+import { FuzzySuggestModal, Notice, TFile, type App, type Menu, type Plugin } from "obsidian";
+import { extractOntologyJSON, validateOntology } from "onto-ts";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BookOpen, Diamond } from "lucide-preact";
 import { ChipSelector, type ChipChoice } from "../ChipSelector.js";
@@ -7,6 +8,8 @@ import type { OkfBundle } from "../skills/okfLoader.js";
 import { inspectOntology, OntologyContext, showOntology, type OntologyChat } from "./OntologyPanel.js";
 
 const supported = (file: TFile) => /^(md|jsonld|json)$/i.test(file.extension);
+const markedOntology = (app: App, file: TFile) =>
+  String(app.metadataCache.getFileCache(file)?.frontmatter?.type).toLowerCase() === "ontology";
 const mountedChats = new WeakMap<Plugin, OntologyChat>();
 
 /** File commands also work when the chat was closed. Validation and testing stay local. */
@@ -21,10 +24,10 @@ export function registerOntologyCommands(plugin: Plugin, reveal: () => Promise<v
     } catch { new Notice(t("ontology.chatError")); }
   };
   const actions = ["use", "validate", "test", "generate"] as const;
-  const run = async (action: typeof actions[number], file: TFile) => {
+  const run = async (action: typeof actions[number], file: TFile, editorText?: string) => {
     try {
       if (action === "generate") {
-        const content = await app.vault.cachedRead(file);
+        const content = editorText ?? await app.vault.cachedRead(file);
         await send(chat => chat.draft(file.path + "\n\n" + content));
         return;
       }
@@ -46,12 +49,23 @@ export function registerOntologyCommands(plugin: Plugin, reveal: () => Promise<v
       },
     });
   }
-  plugin.registerEvent(app.workspace.on("file-menu", (menu, file) => {
-    if (!(file instanceof TFile) || !supported(file)) return;
+  const addActions = (menu: Menu, file: TFile, editorText?: string) => {
     for (const action of actions) {
       menu.addItem(item => item.setIcon("network").setTitle(plugin.manifest.name + " · " + t("ontology." + action))
-        .onClick(() => void run(action, file)));
+        .onClick(() => void run(action, file, editorText)));
     }
+  };
+  plugin.registerEvent(app.workspace.on("file-menu", (menu, file) => {
+    if (file instanceof TFile && supported(file)) addActions(menu, file);
+  }));
+  plugin.registerEvent(app.workspace.on("editor-menu", (menu, editor, { file }) => {
+    if (!file || file.extension !== "md") return;
+    const text = editor.getValue();
+    if (!markedOntology(app, file)) {
+      const definition = extractOntologyJSON(text);
+      if (!definition || !validateOntology(definition).ok) return;
+    }
+    addActions(menu, file, text);
   }));
 }
 
@@ -95,7 +109,7 @@ export function discoverOntologies(app: App) {
   return app.vault.getFiles().filter(file => {
     if (!supported(file)) return false;
     if (file.extension.toLowerCase() === "jsonld" || /^(?:ontology|.+\.ontology)$/i.test(file.basename) || /(^|\/)Ontologies\//i.test(file.path)) return true;
-    return file.extension === "md" && String(app.metadataCache.getFileCache(file)?.frontmatter?.type).toLowerCase() === "ontology";
+    return file.extension === "md" && markedOntology(app, file);
   }).sort((a, b) => a.path.localeCompare(b.path));
 }
 

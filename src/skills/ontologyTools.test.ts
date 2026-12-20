@@ -111,6 +111,15 @@ describe("ontology tools", () => {
     expect(bad.issues[0].path).toBe("$.concepts.A.equivalentTo[0].op");
   });
 
+  it("validates, saves and rechecks a suite of independent test cases in chat", async () => {
+    const cases = ["entailed", "refuted"].map(status => ({ ...facts, expected: { pc: { ChushoTokureiOption: status } } }));
+    const saved = await executeOntologyTool(VALIDATE_ONTOLOGY_TOOL_NAME, { ontology: ontologyJson, facts: JSON.stringify(cases) }, ctx) as any;
+    expect(saved.test.suite).toMatchObject({ cases: 2, passed: 1, failed: 1 });
+    expect(saved.document.match(/```json\n/g)).toHaveLength(2);
+    const loaded = await executeOntologyTool(VALIDATE_ONTOLOGY_TOOL_NAME, { ontology: saved.document }, ctx) as any;
+    expect(loaded.test.suite).toEqual(saved.test.suite);
+  });
+
   it("uses the chat language for validation issues and defaults to English", async () => {
     const args = { ontology: JSON.stringify({ "@graph": [] }) };
     const validate = (lang: string | null) => executeOntologyTool(VALIDATE_ONTOLOGY_TOOL_NAME, args, { ...ctx, lang });
