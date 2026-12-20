@@ -133,6 +133,8 @@ Right-click an ontology note and select **Test ontology** to open **Diagram** al
 
 ### Add test cases
 
+![Test cases card editor with per-individual inputs and verdicts](../images/en/ontology-cases.png)
+
 - In **Test cases**, select **Duplicate** and then **Edit** on a card to change the inputs and expected results. **JSON** accepts a single test object or an array of cases.
 - **＋ Add boundary tests** generates cases just below, at and just above a number or date boundary. A threshold of 4,000 gives 3,999, 4,000 and 4,001. The current rules supply the proposed expectations. Check them against the requirements before saving.
 - **Rule coverage** and **Concept coverage** show how much your assertions exercise. Expand **Untested items** to see what remains.
@@ -201,6 +203,8 @@ These four actions are available even when the chat sidebar is closed.
 2. Click **Review and save** on the validation card. Under **Save to**, switch from **New note** to the file you want to update. Check the path if several files are selected.
 3. Click **Review changes**. Compare the removed (−) and added (+) lines and check the results of the tests that will be saved. Choose **Back to editing** to revise the draft.
 4. Click **Overwrite file** to apply the reviewed changes. If the file changes during review, the plugin stops the save. Reopen it to compare against the latest version.
+
+![Diff review screen comparing before and after lines before overwriting](../images/en/ontology-diff.png)
 
 To edit manually, click the note name in **Knowledge** or choose **Validate ontology**, then click **Edit rules and tests** and continue from step 3. Markdown properties and surrounding text are preserved. Leave test data blank to keep the existing tests. Files ending in `.jsonld` or `.json` store rules only.
 
