@@ -1,4 +1,4 @@
-import { App, Component, MarkdownRenderer, Modal, Setting } from "obsidian";
+import { App, Component, MarkdownRenderer, Modal, Setting, type ToggleComponent } from "obsidian";
 import type { DialogResult } from "../../workflow/types.js";
 import { extractHtmlFromCodeBlock, sanitizePreviewHtml } from "../htmlPreview.js";
 
@@ -46,7 +46,9 @@ export class DialogPromptModal extends Modal {
     // Initialize with defaults
     if (defaults?.selected) {
       for (const opt of defaults.selected) {
+        if (!this.options.includes(opt)) continue;
         this.selectedOptions.add(opt);
+        if (!this.multiSelect) break;
       }
     }
     if (defaults?.input) {
@@ -120,26 +122,22 @@ export class DialogPromptModal extends Modal {
     // Options (checkboxes)
     if (this.options.length > 0) {
       const optionsContainer = contentEl.createDiv({ cls: "llm-hub-dialog-options" });
+      const toggles: ToggleComponent[] = [];
 
       for (const option of this.options) {
-        const isDefaultSelected = this.defaults?.selected?.includes(option) ?? false;
         new Setting(optionsContainer)
           .setName(option)
           .addToggle((toggle) => {
-            toggle.setValue(isDefaultSelected);
+            toggles.push(toggle);
+            toggle.setValue(this.selectedOptions.has(option));
             toggle.onChange((value) => {
               if (value) {
                 if (!this.multiSelect) {
-                  // Single select: clear other selections
                   this.selectedOptions.clear();
-                  // Update all other toggles
-                  const toggles = optionsContainer.querySelectorAll(".checkbox-container input");
-                  toggles.forEach((t) => {
-                    const input = t as HTMLInputElement;
-                    if (input !== toggle.toggleEl) {
-                      input.checked = false;
-                    }
-                  });
+                  // Obsidian maintains the visible switch state on the component.
+                  for (const other of toggles) {
+                    if (other !== toggle && other.getValue()) other.setValue(false);
+                  }
                 }
                 this.selectedOptions.add(option);
               } else {

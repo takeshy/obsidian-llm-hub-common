@@ -1,7 +1,7 @@
 # 空席を確認する
 
 `Seats.md` を保管庫の `Knowledge/Seats.md` に置き、このノートをワークフローとして実行します。
-空席数に 2、0、不明のいずれかを選ぶと、判定理由か追加の質問が表示されます。外部 API は使いません。
+空席数に 2、0、不明のいずれかを選ぶと、判定理由か追加の質問が表示されます。選択を外した場合も不明として扱います。外部 API は使いません。
 
 ```workflow
 name: 空席を確認する
@@ -13,6 +13,11 @@ nodes:
     options: "2,0,不明"
     defaults: '{"selected":["2"]}'
     saveTo: choice
+  - id: empty
+    type: if
+    condition: "{{choice.selected}} == []"
+    trueNext: omit
+    falseNext: missing
   - id: missing
     type: if
     condition: "{{choice.selected[0]}} == 不明"
