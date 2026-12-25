@@ -70,8 +70,8 @@ function EditIndividual({ schema, test, id, onSave, cancel }: CaseProps & { id?:
       const old = original.values?.[prop];
       const array = Array.isArray(old);
       const current = Object.prototype.hasOwnProperty.call(inputs, prop) ? inputs[prop] : array ? JSON.stringify(old) : String(old ?? "");
-      const choices = array ? null : spec.type === "boolean" ? ["true", "false"] : spec.type === "object"
-        ? Object.keys(test.individuals) : spec.vocabulary ? [...schema.vocabulary(spec.vocabulary).terms.keys()] : null;
+      const choices = array ? null : spec.type === "boolean" ? ["true", "false"] :
+        schema.valueChoices(prop) ?? (spec.type === "object" ? Object.keys(test.individuals) : null);
       const update = (v: string) => setInputs({ ...inputs, [prop]: v });
       return <label className="ontology-field" key={prop}><span title={prop}>{spec.label || prop}</span>
         {choices ? <select aria-label={prop} value={current} onChange={e => update(e.currentTarget.value)}>

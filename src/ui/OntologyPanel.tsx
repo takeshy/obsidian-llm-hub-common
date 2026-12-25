@@ -8,7 +8,6 @@ import {
 import { ontologyTestText, parseCases, testReport, testDocument, type TestReport, type DecisionCheck } from "../skills/ontologyTests.js";
 import { validateDocument } from "../skills/decisionTable.js";
 import { DecisionRows, DecisionResult, OntologyNeeds, OntologyStudio } from "./OntologyStudio.js";
-import { OntologyGraph } from "./OntologyGraph.js";
 import { keepOntologyComments, OntologyComments } from "./OntologyComments.js";
 import { OntologyDiff } from "./OntologyDiff.js";
 import { ontologyTarget, overwriteOntology, readTarget, updatedDocument, type OntologyTarget } from "./ontologyUpdate.js";
@@ -99,6 +98,7 @@ const starter = "";
 const exampleTest = pretty({ individuals: { item: { values: { price: 90 } } }, expected: { item: { LowPrice: "entailed" } } });
 
 interface PanelProps {
+  initialOverview: boolean;
   chat: OntologyChat;
   file?: TFile;
   content?: string;
@@ -106,7 +106,7 @@ interface PanelProps {
   close(): void;
 }
 
-function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
+function Panel({ chat, file, content, suggestedPath, initialOverview, close }: PanelProps) {
   const [raw, setRaw] = useState(() => content == null ? pretty(example) : extractOntologyJSON(content) ?? content);
   const [document, setDocument] = useState(content ?? "");
   const [original, setOriginal] = useState(content);
@@ -198,6 +198,18 @@ function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
       new Notice(t("ontology.saved") + " · " + target.path);
     } catch (e) { setError(String(e)); setBusy(false); }
   };
+  const exportCanvas = async (json: string) => {
+    const source = file?.path ?? target?.path;
+    if (!source && folder && !vault.getFolderByPath(folder)) await vault.createFolder(folder);
+    const base = source ? source.replace(/\.[^./]+$/, "") : (folder ? folder + "/" : "") + t("ontology.new");
+    const stem = base + " - " + t("ontology.overview");
+    let destination = stem + ".canvas";
+    for (let n = 2; vault.getAbstractFileByPath(destination); n++) destination = stem + " " + n + ".canvas";
+    const created = await vault.create(destination, json);
+    try { await chat.app.workspace.getLeaf("tab").openFile(created); }
+    catch (e) { new Notice(t("ontology.canvasSaved") + " · " + created.path + "\n" + String(e)); }
+    return created.path;
+  };
   const save = async () => {
     if (!checked.ok || busy || target) return;
     const newPath = normalizePath(path.trim());
@@ -261,7 +273,9 @@ function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
           {file && chat.files.includes(file) && <span>✓ {t("ontology.inUse")}</span>}
         </div>
         <Issues items={checked.lint} />
-        {graph && <OntologyStudio schema={checked.schema} policy={checked.policy} text={inherited ?? facts} initial={inherited ?? initial}
+        {graph && <OntologyStudio model={graph} initialOverview={initialOverview} onExport={exportCanvas}
+          onApply={next => { if (startEditing()) { setRaw(next); setError(""); } }}
+          schema={checked.schema} policy={checked.policy} text={inherited ?? facts} initial={inherited ?? initial}
           formHost={{ storage: chat.app, sourcePath: file?.path, openSource: resource => {
             const source = file?.path ?? target?.path ?? "";
             const folder = source.split("/").slice(0, -1).join("/");
@@ -273,14 +287,10 @@ function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
           loaded={!!(inherited || (file && initial !== starter))} onChange={editFacts}
           reset={() => editFacts(initial)} onEdit={startEditing}
           hint={inspecting ? undefined : t(!target ? "ontology.saveTest" : target.markdown ? "ontology.updateTest" : "ontology.rulesOnly")}>
-          <details open><summary>{t("ontology.graph")} ({checked.summary.concepts.length})</summary>
-            <OntologyGraph model={graph} onApply={next => { if (startEditing()) { setRaw(next); setError(""); } }} />
-            <OntologyComments key={raw} model={graph} raw={raw} vault={vault} file={inspecting ? file : undefined} onChange={next => {
-              if (inspecting) setOriginal(prev => prev?.replace(raw, () => next));
-              setRaw(next);
-            }} />
-          </details>
-          <small>{t("ontology.diagramHint")}</small>
+          <OntologyComments key={raw} model={graph} raw={raw} vault={vault} file={inspecting ? file : undefined} onChange={next => {
+            if (inspecting) setOriginal(prev => prev?.replace(raw, () => next));
+            setRaw(next);
+          }} />
         </OntologyStudio>}
         {!file && !target && <label>{t("ontology.path")}<input type="text" value={path} onInput={e => setPath(e.currentTarget.value)} /></label>}
         {!file && !target && <button className="mod-cta" disabled={busy} onClick={() => void save()}>{t("ontology.save")}</button>}
@@ -292,23 +302,25 @@ function Panel({ chat, file, content, suggestedPath, close }: PanelProps) {
   </div>;
 }
 
-export function showOntology(chat: OntologyChat, content?: string, file?: TFile, test = false, suggestedPath?: string) {
+type View = "validate" | "test" | "showOverview";
+export function showOntology(chat: OntologyChat, content?: string, file?: TFile, view: View = "validate", suggestedPath?: string) {
   class Workbench extends Modal {
     onOpen() {
       this.modalEl?.classList.add("ontology-workbench");
-      this.setTitle(t(file ? (test ? "ontology.test" : "ontology.validate") : "ontology.create"));
-      render(<Panel chat={chat} file={file} content={content} suggestedPath={suggestedPath} close={() => this.close()} />, this.contentEl);
+      this.setTitle(t(file ? "ontology." + view : "ontology.create"));
+      render(<Panel chat={chat} file={file} content={content} initialOverview={view === "showOverview"}
+        suggestedPath={suggestedPath} close={() => this.close()} />, this.contentEl);
     }
     onClose() { render(null, this.contentEl); }
   }
   new Workbench(chat.app).open();
 }
 
-export async function inspectOntology(chat: OntologyChat, file: TFile, action: "use" | "validate" | "test") {
+export async function inspectOntology(chat: OntologyChat, file: TFile, action: "use" | View, editorText?: string) {
   try {
-    const raw = await chat.app.vault.cachedRead(file);
+    const raw = editorText ?? await chat.app.vault.cachedRead(file);
     if (action === "use" && validateOntology(raw).ok) chat.select(file);
-    else showOntology(chat, raw, file, action === "test");
+    else showOntology(chat, raw, file, action === "use" ? "validate" : action);
   } catch { new Notice(t("ontology.error")); }
 }
 
@@ -341,7 +353,7 @@ export function OntologyCards({ calls, results }: { calls: ToolCall[]; results: 
       {complete && result && <OntologyResult result={result} />}
       {chat && file && <button onClick={() => void chat.app.workspace.getLeaf(false).openFile(file)}>{t("ontology.open")}</button>}
       {chat && draft && typeof record.document === "string" &&
-        <button onClick={() => showOntology(chat, String(record.document), undefined, false,
+        <button onClick={() => showOntology(chat, String(record.document), undefined, "validate",
           typeof record.suggestedPath === "string" ? record.suggestedPath : undefined)}>{t("ontology.draft")}</button>}
     </div>;
   })}</>;

@@ -1,6 +1,6 @@
 {
   "name": "obsidian-llm-hub-common",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Shared Preact chat UI, workflow engine and core services for Obsidian AI plugins",
   "license": "MIT",
   "type": "module",
@@ -143,13 +143,15 @@
   },
   "dependencies": {
     "diff": "^8.0.4",
-    "onto-ts": "1.0.0",
+    "onto-ts": "1.2.0",
+    "onto-ts-studio": "1.5.0",
     "pdf-lib": "^1.17.1"
   },
   "overrides": {
     "moment": "2.31.0"
   },
   "bundleDependencies": [
-    "onto-ts"
+    "onto-ts",
+    "onto-ts-studio"
   ]
 }

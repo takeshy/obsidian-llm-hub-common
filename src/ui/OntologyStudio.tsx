@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   answerQuestion, evaluateOntologyTest, generateBoundaryTests, generateCombinationTests, worldFromFacts,
-  type OntologyTestJSON, type Schema, type ClassificationStatus, type FactNeed,
+  type OntologyTestJSON, type Schema, type SchemaJSON, type ClassificationStatus, type FactNeed,
 } from "onto-ts";
 import { t, getLocale } from "../i18n/index.js";
 import { casesText, parseCases, evaluateCases, type DecisionCheck } from "../skills/ontologyTests.js";
 import { decide, engineCase, type Decision, type DocumentPolicy } from "../skills/decisionTable.js";
 import { OntologyForm, type OntologyFormProps } from "../ontology-form/index.js";
 import { OntologyCases } from "./OntologyCases.js";
+import { OntologyGraph } from "./OntologyGraph.js";
+import { OntologyOverview } from "./OntologyOverview.js";
 
 type Row = { caseNumber: number; individual: string; concept: string; label: string;
   actual: ClassificationStatus; expected?: ClassificationStatus };
@@ -110,6 +112,10 @@ export function DecisionResult({ decision }: { decision: Decision }) {
 }
 
 interface Props {
+  model: SchemaJSON;
+  initialOverview: boolean;
+  onApply(jsonld: string): void;
+  onExport(json: string): Promise<string>;
   formHost: Pick<OntologyFormProps, "storage" | "sourcePath" | "openSource">;
   allowTest: boolean;
   policy?: DocumentPolicy;
@@ -124,8 +130,19 @@ interface Props {
   children: preact.ComponentChildren;
 }
 
-export function OntologyStudio({ formHost, allowTest, schema, policy, text, initial, loaded, hint, onChange, onEdit, reset, children }: Props) {
-  const [tab, setTab] = useState<"diagram" | "cards" | "json" | "tryForm">("diagram");
+const tabs = ["diagram", "overview", "tryForm", "cards", "json"] as const;
+
+export function OntologyStudio({ model, initialOverview, onApply, onExport, formHost, allowTest, schema, policy, text, initial, loaded, hint, onChange, onEdit, reset, children }: Props) {
+  const [tab, setTab] = useState<typeof tabs[number]>(initialOverview ? "overview" : "diagram");
+  const [mapOpened, setMapOpened] = useState(initialOverview);
+  const [trail, setTrail] = useState<{ name: string; fromMap: boolean }[]>([]);
+  const focus = trail[trail.length - 1];
+  const diagram = useRef<HTMLDetailsElement>(null);
+  const jump = (name: string) => {
+    if (diagram.current) diagram.current.open = true;
+    setTrail([...trail, { name, fromMap: tab === "overview" }]);
+    setTab("diagram");
+  };
   const [opened, setOpened] = useState(false);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState("");
@@ -134,7 +151,8 @@ export function OntologyStudio({ formHost, allowTest, schema, policy, text, init
   const lang = getLocale();
   const { error, cases, rows, suite } = useMemo(() => calculate(schema, text, lang), [schema, text, lang, run]);
   const current = Math.max(0, Math.min(index, (cases?.length ?? 1) - 1));
-  const active = rows?.find(r => keyOf(r) === selected) ?? rows?.find(r => r.caseNumber === current + 1) ?? rows?.[0];
+  const chosen = rows?.find(r => keyOf(r) === selected);
+  const active = chosen ?? rows?.find(r => r.caseNumber === current + 1) ?? rows?.[0];
   const coverage = suite?.coverage;
   const decision = useMemo(() => {
     if (!policy || !active || !cases) return;
@@ -168,7 +186,8 @@ export function OntologyStudio({ formHost, allowTest, schema, policy, text, init
     } catch (e) { setMessage(String(e)); }
   };
   const trial = tab === "tryForm";
-  const json = tab === "json" || (!!error && !trial);
+  const wide = trial || tab === "overview";
+  const json = tab === "json" || (!!error && !wide);
   const addTest = (test: OntologyTestJSON) => {
     if (!cases) throw new Error(t("ontology.fixTests"));
     if (!onEdit()) return;
@@ -177,18 +196,48 @@ export function OntologyStudio({ formHost, allowTest, schema, policy, text, init
     setMessage(t("ontology.trialAdded"));
     setTab("cards");
   };
-  return <div className={"ontology-studio" + (trial ? " is-trial" : "")}>
+  return <div className={"ontology-studio" + (wide ? " is-wide" : "")}>
     <div className="ontology-workspace">
       <div className="ontology-tabs">
-        {(["diagram", "tryForm", "cards", "json"] as const).map(name => <button key={name} aria-pressed={tab === name}
-          onClick={() => { if (name === "tryForm") setOpened(true); setTab(name); }}>{t("ontology." + name)}</button>)}
+        {tabs.map(name => <button key={name} aria-pressed={tab === name} onClick={() => {
+          if (name === "tryForm") setOpened(true);
+          if (name === "overview") setMapOpened(true);
+          setTab(name);
+        }}>{t("ontology." + name)}</button>)}
       </div>
+      {mapOpened && <div hidden={tab !== "overview"}>
+        {error && <div className="ontology-issue" role="alert">{t("ontology.invalid_facts")} · {error}</div>}
+        <OntologyOverview model={model} schema={schema} onOpen={jump} onExport={onExport}
+          result={chosen && cases ? { ...chosen, test: cases[chosen.caseNumber - 1] } : undefined}>
+          {!!rows?.length && <select aria-label={t("ontology.colorBy")} value={chosen ? selected : ""}
+            onChange={e => {
+              const n = e.currentTarget.selectedIndex - 1;
+              if (n >= 0) setIndex(rows[n].caseNumber - 1);
+              setSelected(e.currentTarget.value);
+            }}>
+            <option value="">{t("ontology.noColors")}</option>
+            {rows.map(row => <option key={keyOf(row)} value={keyOf(row)}>
+              #{row.caseNumber} {row.individual} / {row.label} · {t("ontology." + row.actual)}
+            </option>)}
+          </select>}
+        </OntologyOverview>
+      </div>}
       {opened && <div hidden={!trial}>
         {allowTest && <small>{t("ontology.trialHint")}</small>}
         <OntologyForm key={schema.fingerprint} schema={schema} lang={lang} {...formHost}
           onAddTest={allowTest ? addTest : undefined} />
       </div>}
-      <div hidden={tab !== "diagram"}>{children}</div>
+      <div hidden={tab !== "diagram"}>
+        <details ref={diagram} open><summary>{t("ontology.graph")} ({Object.keys(model.concepts).length})</summary>
+          {focus && <button type="button" onClick={() => {
+            setTrail(trail.slice(0, -1));
+            if (focus.fromMap) setTab("overview");
+          }}>← {t("ontology.goBack")}</button>}
+          <OntologyGraph model={model} schema={schema} focus={focus?.name ?? ""} onFocus={jump} onApply={onApply} />
+          {children}
+        </details>
+        <small>{t("ontology.diagramHint")}</small>
+      </div>
       {tab === "cards" && cases && <div>
         <div className="ontology-toolbar">
           {!!cases.length && <select aria-label={t("ontology.case")} value={String(current)}
@@ -215,7 +264,7 @@ export function OntologyStudio({ formHost, allowTest, schema, policy, text, init
       </div>
       {!trial && hint && <small>{hint}</small>}
     </div>
-    <div className="ontology-results" hidden={trial}>
+    <div className="ontology-results" hidden={wide}>
       <div className="ontology-toolbar">
         <strong>{t("ontology.result")}</strong>
         <button disabled={!cases} onClick={() => generate(false)}>＋ {t("ontology.boundaries")}</button>

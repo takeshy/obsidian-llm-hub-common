@@ -72,6 +72,13 @@ Tests run completely locally on your device with no AI or API calls.
 
 ![Example comparison of expected and actual results](../images/en/ontology-test-result.png)
 
+### View the whole ontology and export a Canvas
+
+1. Open **Overview**, or right-click a file and choose **Show ontology overview**.
+2. Arrows point to referenced concepts. Dashed arrows indicate required conditions. Choose **Fit to view** for a large diagram. Select a card to inspect its rules in **Diagram** and choose **← Back** to return.
+3. Choose a test result to color the relevant concepts and see the individuals and values involved. Choose **No colors** to export just the rules.
+4. **Export to Canvas** saves a new `.canvas` beside the source file and opens it in a new tab. A selected result includes its individuals and values. Existing files are preserved by adding a number to the filename. You can rearrange the exported snapshot without changing the rules.
+
 ### Try Changing a Condition
 
 1. Click a condition in **Diagram** (e.g. `≥ 5000`), change it to `4000`, and click **Apply**.
@@ -126,13 +133,14 @@ Whether you ask the AI to update a rule or tweak it manually in the diagram, you
 
 ## 5. Right-Click & Command Palette Shortcuts
 
-Even when the chat sidebar is closed, you can access four actions from the File explorer right-click menu, an ontology note's editor right-click menu, or the Command Palette (search “ontology”):
+Even when the chat sidebar is closed, these actions are available from the File explorer right-click menu, an ontology note's editor right-click menu, or the Command Palette (search “ontology”).
 
 | Action | What it does |
 | --- | --- |
 | **Use this ontology in chat** | Adds the ontology to the active chat's Knowledge row |
 | **Validate ontology** | Checks for errors and opens the diagram |
 | **Test ontology** | Opens the diagram and runs all tests locally |
+| **Show ontology overview** | Shows all concepts and their rule dependencies and offers Canvas export |
 | **Generate an ontology from this note** | Copies the note into the chat input so you can draft rules from it |
 
 ---

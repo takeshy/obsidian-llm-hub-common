@@ -1,18 +1,18 @@
-import { useState } from "preact/hooks";
-import type { FillerJSON, SchemaJSON } from "onto-ts";
+import type { FillerJSON, Schema, SchemaJSON } from "onto-ts";
 import { t } from "../i18n/index.js";
 
 import { OntologyCondition } from "./OntologyCondition.js";
 
 /** Render the same parsed class expressions used for inference. Named links stop recursion at cycles. */
-export function OntologyGraph({ model, onApply }: { model: SchemaJSON; onApply: (jsonld: string) => void }) {
-  const [focus, setFocus] = useState("");
+export function OntologyGraph({ model, schema, focus, onFocus, onApply }: {
+  model: SchemaJSON; schema: Schema; focus: string; onFocus(name: string): void; onApply(jsonld: string): void;
+}) {
   const names = Object.keys(model.concepts);
   const active = names.includes(focus) ? focus : "";
-  const compact = names.length <= 5;
+  const compact = !active && names.length <= 5;
   const label = (name: string) => model.concepts[name]?.label ?? name;
   const reference = (name: string) => !compact && names.includes(name)
-    ? <button type="button" onClick={() => setFocus(name)}>{label(name)}</button>
+    ? <button type="button" onClick={() => onFocus(name)}>{label(name)}</button>
     : <strong className="ontology-ref" title={name}>{label(name)}</strong>;
 
   function branch(rule: FillerJSON, key: number): preact.JSX.Element {
@@ -32,7 +32,8 @@ export function OntologyGraph({ model, onApply }: { model: SchemaJSON; onApply: 
         {"count" in rule && <OntologyCondition model={model} rule={rule} field="count" value={rule.count} onApply={onApply} />}
         {"range" in rule && Object.entries(rule.range).map(([op, value]) =>
           <OntologyCondition key={op} model={model} rule={rule} field={op} value={value} onApply={onApply} />)}
-        {"value" in rule && <><OntologyCondition model={model} rule={rule} field="value" value={rule.value} onApply={onApply} />
+        {"value" in rule && <><OntologyCondition model={model} rule={rule} field="value" value={rule.value}
+          choices={schema.valueChoices(rule.property)} onApply={onApply} />
           {rule.includeNarrower && <small>{t("ontology.narrower")}</small>}</>}
         {"notA" in rule && <>{t("ontology.not")} {reference(rule.notA)}</>}
         {typeof target === "string" && <>→ {reference(target)}</>}
@@ -43,7 +44,7 @@ export function OntologyGraph({ model, onApply }: { model: SchemaJSON; onApply: 
 
   return <div className="ontology-graph">
     {model.comment && <p className="ontology-comment">{model.comment}</p>}
-    {!compact && <select value={active} aria-label={t("ontology.graph")} onChange={e => setFocus(e.currentTarget.value)}>
+    {!compact && <select value={active} aria-label={t("ontology.graph")} onChange={e => onFocus(e.currentTarget.value)}>
       <option value="">{t("ontology.all")}</option>
       {names.map(name => <option key={name} value={name}>{label(name)}</option>)}
     </select>}
@@ -55,6 +56,7 @@ export function OntologyGraph({ model, onApply }: { model: SchemaJSON; onApply: 
         <summary><strong>{label(name)}</strong>{concept.label && <small>{name}</small>}</summary>
         {concept.comment && <p className="ontology-comment">{concept.comment}</p>}
         {concept.definition && <p>{concept.definition}</p>}
+        {concept.oneOf && <div>{t("ontology.oneOf")} · {concept.oneOf.join(", ")}</div>}
         {!!definition.length && <>
           <div className="ontology-connector">{t(definition.length > 1 ? "ontology.intersection" : "ontology.conditions")}</div>
           <ul>{definition.map(branch)}</ul>

@@ -9,11 +9,12 @@ interface Props {
   rule: AxiomJSON;
   field: string;
   value: number | string | boolean;
+  choices?: readonly string[] | null;
   onApply: (jsonld: string) => void;
 }
 
 /** Edit only the clicked expression, including inside a nested intersection. */
-export function OntologyCondition({ model, rule, field, value, onApply }: Props) {
+export function OntologyCondition({ model, rule, field, value, choices, onApply }: Props) {
   const [editing, setEditing] = useState(false);
   const [op, setOp] = useState(field);
   const [text, setText] = useState(String(value));
@@ -45,8 +46,8 @@ export function OntologyCondition({ model, rule, field, value, onApply }: Props)
   return <span className="ontology-condition-form">
     {options ? <select aria-label={t("ontology.operator")} value={op} onChange={e => setOp(e.currentTarget.value)}>
       {options.map(key => <option key={key} value={key}>{symbols[key]}</option>)}</select> : symbol}
-    {typeof value === "boolean" ? <select aria-label={label} value={text} onChange={e => setText(e.currentTarget.value)}>
-      <option value="true">true</option><option value="false">false</option>
+    {typeof value === "boolean" || choices ? <select aria-label={label} value={text} onChange={e => setText(e.currentTarget.value)}>
+      {(choices ?? ["true", "false"]).map(v => <option value={v} key={v}>{v}</option>)}
     </select> : <input type={typeof value === "number" ? "number" : property?.type === "date" ? "date" : "text"}
       aria-label={label} value={text} onInput={e => setText(e.currentTarget.value)}
       onKeyDown={e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); apply(); } }} />}

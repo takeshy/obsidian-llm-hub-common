@@ -120,7 +120,7 @@ describe("ontology UI", () => {
   });
 
   it("shows the active status when inspecting a selected ontology", () => {
-    act(() => showOntology({ ...mockChat(), files: [note] }, schema, note, true));
+    act(() => showOntology({ ...mockChat(), files: [note] }, schema, note, "test"));
     expect(document.body.textContent).toContain("このチャットで使用中");
     expect(document.body.textContent).not.toContain("このオントロジーをチャットで使用");
   });
@@ -145,7 +145,7 @@ describe("ontology UI", () => {
     const store = new Map<string, unknown>();
     chat.app.loadLocalStorage = key => store.get(key);
     chat.app.saveLocalStorage = (key, value) => { if (value == null) store.delete(key); else store.set(key, value); };
-    act(() => showOntology(chat, shipping, note, true));
+    act(() => showOntology(chat, shipping, note, "test"));
     const click = (name: string) => act(() => press(name));
     const input = () => document.querySelector<HTMLInputElement>(".onto-form input")!;
     const fill = (value: string) => act(() => {
@@ -186,7 +186,7 @@ describe("ontology UI", () => {
   it("creates the first test from a blank form", () => {
     const chat = mockChat();
     const plain = shipping.slice(0, shipping.lastIndexOf("```json\n"));
-    act(() => showOntology(chat, plain, note, true));
+    act(() => showOntology(chat, plain, note, "test"));
     act(() => press("フォームで試す"));
     act(() => press("テストに追加"));
     const cases = JSON.parse(document.querySelector<HTMLTextAreaElement>(".ontology-workspace textarea")!.value);
@@ -198,13 +198,13 @@ describe("ontology UI", () => {
     const chat = mockChat();
     const snapshot = { format: "onto/session/1", fingerprint: "other", history: [{ total: 20 }] };
     chat.app.loadLocalStorage = () => snapshot;
-    act(() => showOntology(chat, shipping, note, true));
+    act(() => showOntology(chat, shipping, note, "test"));
     act(() => press("フォームで試す"));
     act(() => press("回答を復元"));
     expect(document.querySelector(".onto-form-error")).toBeTruthy();
     expect(document.querySelector<HTMLInputElement>(".onto-form input")?.value).toBe("");
     document.body.replaceChildren();
-    act(() => showOntology(chat, extractOntologyJSON(shipping)!, makeFile("test.jsonld"), true));
+    act(() => showOntology(chat, extractOntologyJSON(shipping)!, makeFile("test.jsonld"), "test"));
     act(() => press("フォームで試す"));
     expect(document.querySelector(".onto-form")?.textContent).toContain("テスト用 JSON をコピー");
     expect(document.querySelector(".onto-form")?.textContent).not.toContain("テストに追加");
@@ -220,7 +220,7 @@ describe("ontology UI", () => {
       properties: { business_share_bp: { type: "integer", functional: true } },
       concepts: { Major: { equivalentTo: [{ op: "dataSome", property: "business_share_bp", range: { gt: 5000 } }] } },
     }));
-    act(() => showOntology(chat, doc, note, true));
+    act(() => showOntology(chat, doc, note, "test"));
     act(() => press("フォームで試す"));
     const button = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>(".onto-form button"))
       .find(b => b.textContent === label)!;
@@ -266,7 +266,7 @@ describe("ontology UI", () => {
       { id: "Fallback", priority: 1, when: {}, outcome: "normal" },
     ] }).schema;
     const content = ontologyDocument(schema);
-    act(() => showOntology(mockChat(), content, note, true));
+    act(() => showOntology(mockChat(), content, note, "test"));
     const click = (name: string) => act(() => press(name));
     click("フォームで試す");
     const field = document.querySelector<HTMLSelectElement>(".onto-form select")!;
@@ -290,7 +290,7 @@ describe("ontology UI", () => {
     const revised = updated.replace(/"priority":\s*2/, '"priority": 0');
     expect(revised).not.toBe(updated);
     document.body.replaceChildren();
-    act(() => showOntology(mockChat(), revised, note, true));
+    act(() => showOntology(mockChat(), revised, note, "test"));
     const result = document.querySelector(".ontology-comparison")!;
     expect(result.textContent).toContain("3 件中 2 件が一致");
     expect(result.querySelector("td.ontology-refuted")?.textContent).toContain("✗ normal");
@@ -298,7 +298,7 @@ describe("ontology UI", () => {
   });
 
   it("generates combinations for the selected verdict once and tracks condition coverage", () => {
-    act(() => showOntology(mockChat(), shipping, note, true));
+    act(() => showOntology(mockChat(), shipping, note, "test"));
     expect(document.querySelector(".ontology-metrics")?.textContent).toContain("条件網羅1 / 1");
     expect(document.querySelector(".ontology-metrics")?.textContent).toContain("MC/DC");
     act(() => press("＋ 組み合わせテストを追加"));
@@ -327,7 +327,7 @@ describe("ontology UI", () => {
     expect(container.querySelector(".ontology-card")?.textContent).toContain("#1 · a · express → standard");
     expect(container.querySelector(".ontology-card")?.textContent).toContain("Rush → Fallback");
     act(() => render(null, container));
-    act(() => showOntology(mockChat(), before, note, true));
+    act(() => showOntology(mockChat(), before, note, "test"));
     expect(document.body.textContent).toContain("決定表の最終結果 · express");
     expect(document.body.textContent).toContain("✓ Rush");
     act(() => press("フォームで試す"));
@@ -355,10 +355,10 @@ describe("ontology UI", () => {
     expect(open(null, shipping)).toEqual([]);
     expect(open(files[2], "An ordinary note")).toEqual([]);
     expect(open(files[2], "```jsonld\n{}\n```")).toEqual([]);
-    expect(open(files[2], shipping)).toHaveLength(4);
+    expect(open(files[2], shipping)).toHaveLength(5);
     expect(open(note, "An unfinished definition")).toEqual([
       "Hub · このオントロジーをチャットで使用", "Hub · オントロジーを検証",
-      "Hub · オントロジーをテスト", "Hub · このノートからオントロジーを生成",
+      "Hub · オントロジーをテスト", "Hub · オントロジーの全体図を表示", "Hub · このノートからオントロジーを生成",
     ]);
     expect(chat.app.vault.cachedRead).not.toHaveBeenCalled();
   });
@@ -384,6 +384,89 @@ describe("ontology UI", () => {
     });
   };
   const discounted = shipping.replaceAll("5000", "3000").replaceAll("4999", "2999");
+
+  it("opens the overview without chat, traces a related individual and exports a fresh Canvas", async () => {
+    const source = ontologyDocument(schemaFromJSON({
+      format: "onto-schema/1", prefix: "https://example.org/#",
+      properties: { buyer: { functional: true }, orders: { type: "integer", functional: true } },
+      concepts: {
+        Discount: { equivalentTo: [{ op: "some", property: "buyer", isA: "Member" }] },
+        Member: { label: "会員", equivalentTo: [{ op: "dataSome", property: "orders", range: { gte: 5 } }], subClassOf: ["Customer"] },
+        Customer: {}, Other: { label: "孤立した概念" },
+      },
+    }), { facts: { individuals: { order: { values: { buyer: "alice" } }, alice: { values: { orders: 0 } } },
+      expected: { order: { Discount: "refuted" } } } });
+    const { chat, vault } = updating(source);
+    const reveal = vi.fn(), openFile = vi.fn();
+    const commands = new Map<string, (checking: boolean) => boolean>();
+    chat.app.workspace = { on: vi.fn(), getActiveFile: () => note, getLeaf: () => ({ openFile }) } as any;
+    vi.mocked(vault.cachedRead).mockResolvedValue(source);
+    vault.getAbstractFileByPath = path => path === "Knowledge/Assets - 全体図.canvas" ? makeFile(path) : null;
+    registerOntologyCommands({ app: chat.app, registerEvent: vi.fn(), addCommand: ({ id, checkCallback }: any) =>
+      commands.set(id, checkCallback) } as any, reveal);
+    const show = commands.get("ontology-overview")!;
+    expect(show(true)).toBe(true);
+    expect(vault.cachedRead).not.toHaveBeenCalled();
+    await act(async () => { show(false); });
+    expect(reveal).not.toHaveBeenCalled();
+    const card = (name: string) => document.querySelector<HTMLButtonElement>('[data-concept="' + name + '"]')!;
+    expect(document.querySelectorAll(".ontology-map-card")).toHaveLength(4);
+    expect(document.querySelectorAll(".ontology-map path")).toHaveLength(2);
+    expect(document.querySelectorAll(".ontology-map path[stroke-dasharray]")).toHaveLength(1);
+    expect(card("Other").textContent).toContain("孤立した概念");
+    expect(card("Member").textContent).not.toContain("alice");
+    await pressAndWait("Canvas に出力");
+    expect(openFile).toHaveBeenCalledWith(makeFile("Knowledge/Assets - 全体図 2.canvas"));
+    const first = vi.mocked(vault.create).mock.calls[0][1];
+    expect(first).not.toContain("alice");
+    const { nodes, edges } = JSON.parse(first);
+    expect(nodes).toHaveLength(4);
+    expect(edges).toHaveLength(2);
+    expect(edges.some((e: any) => e.label === "必要条件")).toBe(true);
+    const select = document.querySelector<HTMLSelectElement>(".ontology-overview select")!;
+    act(() => { select.selectedIndex = 1; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(card("Member").dataset.status).toBe("refuted");
+    expect(card("Member").textContent).toContain("alice · 非該当");
+    expect(card("Member").querySelector("b")?.textContent).toBe("0");
+    act(() => card("Member").click());
+    expect(document.querySelector(".ontology-graph summary")?.textContent).toContain("会員");
+    expect(document.querySelectorAll(".ontology-graph details")).toHaveLength(1);
+    act(() => press("← 戻る"));
+    expect(document.querySelector('.ontology-tabs [aria-pressed="true"]')?.textContent).toBe("全体図");
+    await pressAndWait("Canvas に出力");
+    const saved = JSON.parse(vi.mocked(vault.create).mock.calls[1][1]);
+    expect(saved.nodes.find((n: any) => n.text.startsWith("**会員**") && n.text.includes("alice")).color).toBe("1");
+    expect(vault.process).not.toHaveBeenCalled();
+    expect(chat.select).not.toHaveBeenCalled();
+  });
+
+  it("shows a rule without tests, a standalone class, and a failed Canvas save", async () => {
+    const chat = mockChat();
+    vi.mocked(chat.app.vault.create).mockRejectedValue(new Error("Storage full"));
+    act(() => showOntology(chat, schema, files[1]));
+    act(() => press("全体図"));
+    expect(document.querySelector(".ontology-map-card")?.textContent).toBe("Item");
+    expect(document.querySelector(".ontology-overview select")).toBeNull();
+    await pressAndWait("Canvas に出力");
+    expect(chat.app.vault.create).toHaveBeenCalledWith("Knowledge/Tax - 全体図.canvas", expect.any(String));
+    expect(document.querySelector(".ontology-overview [role=alert]")?.textContent).toContain("Storage full");
+  });
+
+  it("offers oneOf members in the diagram and case editor even without matching case records", () => {
+    const source = ontologyDocument(schemaFromJSON({
+      format: "onto-schema/1", prefix: "https://example.org/#",
+      properties: { level: { range: "Level", functional: true } },
+      concepts: { Level: { oneOf: ["basic", "pro"] }, Paid: { equivalentTo: [{ op: "hasValue", property: "level", value: "pro" }] } },
+    }), { facts: { individuals: { user: { values: { level: "pro" } } }, expected: { user: { Paid: "entailed" } } } });
+    act(() => showOntology(mockChat(), source, note));
+    expect(document.querySelector(".ontology-graph")?.textContent).toContain("basic, pro");
+    act(() => document.querySelector<HTMLButtonElement>(".ontology-condition")!.click());
+    const values = (selector: string) => Array.from(document.querySelectorAll<HTMLOptionElement>(selector), o => o.value);
+    expect(values(".ontology-condition-form option")).toEqual(["basic", "pro"]);
+    act(() => press("テストデータ"));
+    act(() => press("編集"));
+    expect(values('.ontology-form select[aria-label="level"] option')).toEqual(["", "basic", "pro"]);
+  });
 
   it("compares a chat draft to a selected note, then writes exactly the reviewed changes", async () => {
     const before = (shipping.replace("type: Ontology", "type: Ontology\ntags: [keep]") +
@@ -482,7 +565,7 @@ describe("ontology UI", () => {
     chat.files = [];
     vault.getFileByPath = path => path === bundle.path ? bundle : null;
     setLocale("en");
-    act(() => showOntology(chat, discounted, undefined, false, bundle.path));
+    act(() => showOntology(chat, discounted, undefined, "validate", bundle.path));
     await selectExisting(bundle.path);
     act(() => press("Review changes"));
     expect(document.querySelector(".ontology-diff")?.textContent).toContain(bundle.path);
@@ -494,7 +577,7 @@ describe("ontology UI", () => {
 
   it("renders the parsed rule, runs saved defaults, detects a mismatch and resets without editing the file", () => {
     const chat = mockChat();
-    act(() => showOntology(chat, shipping, note, true));
+    act(() => showOntology(chat, shipping, note, "test"));
     const graph = document.querySelector(".ontology-graph")!;
     expect(graph.closest("details")?.open).toBe(true);
     expect(graph.querySelector("li")?.textContent).toContain("商品合計≥ 5000");
@@ -530,7 +613,7 @@ describe("ontology UI", () => {
   });
 
   it("shows malformed test JSON for correction and never confuses facts with the graph", () => {
-    act(() => showOntology(mockChat(), shipping.replace('"individuals": {', '"individuals": }'), note, true));
+    act(() => showOntology(mockChat(), shipping.replace('"individuals": {', '"individuals": }'), note, "test"));
     expect(document.querySelector("textarea")!.value).toContain('"individuals": }');
     act(() => press("ローカルで判定"));
     expect(document.body.textContent).toContain("事実の入力エラー");
@@ -539,7 +622,7 @@ describe("ontology UI", () => {
 
   it("edits a threshold on the diagram and immediately retests against fixed expectations before saving", async () => {
     const { chat, doc, vault } = updating(shipping);
-    act(() => showOntology(chat, shipping, note, true));
+    act(() => showOntology(chat, shipping, note, "test"));
     const click = (el: Element) => act(() => (el as HTMLElement).click());
     click(document.querySelector(".ontology-condition")!);
     type(document.querySelector(".ontology-condition-form input")!, "4000");
@@ -593,7 +676,7 @@ describe("ontology UI", () => {
     const cases = extractOntologyTests(doc.text);
     expect(cases).toHaveLength(4);
     expect(cases.slice(1).map(s => JSON.parse(s).individuals.example.values.total)).toEqual([4999, 5000, 5001]);
-    act(() => showOntology(chat, doc.text, note, true));
+    act(() => showOntology(chat, doc.text, note, "test"));
     expect(document.body.textContent).toContain("6 件中 6 件が一致");
   });
 
@@ -617,7 +700,7 @@ describe("ontology UI", () => {
   it("adds only generated tests to an ontology without test blocks", async () => {
     const original = shipping.split("```json\n")[0];
     const { chat, doc } = updating(original);
-    act(() => showOntology(chat, original, note, true));
+    act(() => showOntology(chat, original, note, "test"));
     act(() => press("＋ 境界値テストを追加"));
     expect(document.querySelectorAll(".ontology-comparison tbody tr")).toHaveLength(3);
     act(() => press("差分を確認"));
@@ -654,7 +737,7 @@ describe("ontology UI", () => {
       content = fn(content);
       return content;
     });
-    act(() => showOntology(chat, content, note, true));
+    act(() => showOntology(chat, content, note, "test"));
     const facts = document.querySelector("textarea")!;
     type(facts, facts.value.replace("4999", "4800"));
     act(() => press("コメントを編集"));

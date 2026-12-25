@@ -24,7 +24,7 @@ export function registerOntologyCommands(plugin: Plugin, reveal: () => Promise<v
       else new Notice(t("ontology.chatError"));
     } catch { new Notice(t("ontology.chatError")); }
   };
-  const actions = ["use", "validate", "test", "generate"] as const;
+  const actions = ["use", "validate", "test", "showOverview", "generate"] as const;
   const run = async (action: typeof actions[number], file: TFile, editorText?: string) => {
     try {
       if (action === "generate") {
@@ -36,12 +36,12 @@ export function registerOntologyCommands(plugin: Plugin, reveal: () => Promise<v
         app, files: [],
         select: chosen => void send(chat => chat.select(chosen)),
         remove: () => {}, draft: () => {},
-      }, file, action);
+      }, file, action, action === "showOverview" ? editorText : undefined);
     } catch { new Notice(t("ontology.error")); }
   };
   for (const action of actions) {
     plugin.addCommand({
-      id: "ontology-" + action, name: t("ontology." + action),
+      id: action === "showOverview" ? "ontology-overview" : "ontology-" + action, name: t("ontology." + action),
       checkCallback(checking) {
         const file = app.workspace.getActiveFile();
         if (!file || !supported(file)) return false;

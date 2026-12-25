@@ -75,9 +75,11 @@ needed before release.
 
 ## Consumer packages
 
-The ontology tools use `onto-ts` 1.0.0 from npm. Use Node.js 22.18.0 or later for development. Pin updates with
-`npm install --save-exact onto-ts@<version>` and keep `onto-ts` in
-`bundleDependencies` so the consumer archive includes the runtime and its license. AI drafts use compact
+The ontology tools use `onto-ts` 1.2.0 and `onto-ts-studio` 1.5.0 from npm. Use Node.js 22.18.0 or later for development. Pin both versions with
+`npm install --save-exact onto-ts@<version> onto-ts-studio@<studio-version>` and keep both in
+`bundleDependencies` so the consumer archive includes the runtime and its license.
+Studio's browser overview model has no public package entry point. When upgrading, verify the import in
+`src/ui/overviewBoard.ts` in a consumer built from the archive. AI drafts use compact
 JSON. The saved Markdown contains one OWL graph in a `jsonld` block. Standalone
 JSON-LD files can also be selected directly.
 
