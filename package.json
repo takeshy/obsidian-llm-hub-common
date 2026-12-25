@@ -1,6 +1,6 @@
 {
   "name": "obsidian-llm-hub-common",
-  "version": "0.9.2",
+  "version": "0.10.0",
   "description": "Shared Preact chat UI, workflow engine and core services for Obsidian AI plugins",
   "license": "MIT",
   "type": "module",
