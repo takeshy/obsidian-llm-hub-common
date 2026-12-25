@@ -15,7 +15,7 @@ The visual baseline is **Local LLM Hub**. This is an npm library bundled directl
   - **Duplicated markup fails a test**: `obsidian-llm-hub-common/check-markup` scans consumer sources for shared stylesheet classes to prevent re-implementing shared UI.
 - **Shared Core & Provider Services (`./core`, `./chat`)**: Gemini Interactions & GenerateContent tool loops, local Ollama / OpenAI-compatible HTTP framing and inline-tool recovery, chat-turn lifecycle, voice chat / speech-popup integration, and irreversible grounding auto-save policies.
 - **Hybrid BM25 + Vector Retrieval (`./core`, `./settings`)**: Pure TypeScript `Bm25Index`, `ChunkBm25Index`, NFKC + `Intl.Segmenter` CJK tokenizer, Reciprocal Rank Fusion (`reciprocalRankFusion`, `collectHybridCandidates`), and shared settings controls in 9 locales.
-- **Workflow Engine & Modals (`./workflow`, `./modals`)**: 26 node types (`command`, `if`, `decision`, `while`, `http`, `note*`, `mcp`, `script`, `shell`, etc.), YAML/codeblock sync, Mermaid export, event triggers, and interactive Obsidian modals.
+- **Workflow Engine & Modals (`./workflow`, `./modals`)**: 27 node types (`command`, `if`, `decision`, `ontology`, `while`, `http`, `note*`, `mcp`, `script`, `shell`, etc.), YAML/codeblock sync, Mermaid export, event triggers, and interactive Obsidian modals.
 - **Skills, OKF Bundles & Ontologies (`./skills`)**: Skill loading, OKF document tools, and `onto-ts`-powered `describe_ontology`, `classify_with_ontology`, and `validate_ontology` tools.
 - **9-Locale i18n Registry (`./i18n`)**: Built-in translations for `en`, `ja`, `es`, `fr`, `zh`, `ko`, `pt`, `it`, and `de`, overridable by host catalogues.
 

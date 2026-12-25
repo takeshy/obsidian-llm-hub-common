@@ -1,5 +1,6 @@
 export * from "./utils.js";
 export * from "./controlFlow.js";
+export * from "./ontology.js";
 export * from "./note.js";
 export * from "./file.js";
 export * from "./prompt.js";

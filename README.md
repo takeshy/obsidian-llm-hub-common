@@ -127,6 +127,9 @@ in the plugin's usual `styles.css` release artifact.
 
 ## OKF ontologies
 
+Workflows can evaluate the same rules locally with an [ontology node](docs/guides/workflows.md).
+Try the [seat availability workflow](docs/examples/SeatCheck.md) with its [rules](docs/examples/Seats.md).
+
 Standalone notes and an OKF bundle's `ontology.md` use `type: Ontology` frontmatter.
 The dialog draws the rules from the same `jsonld` block that
 [onto-ts](https://github.com/takeshy/onto-ts) evaluates. **Edit comments** stores

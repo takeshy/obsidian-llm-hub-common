@@ -1,4 +1,4 @@
-import { isBatchDecision, isChoiceDecision } from "../../workflow/decisionOptions.js";
+import { isBatchDecision, hasNamedBranches } from "../../workflow/decisionOptions.js";
 import { App, Modal } from "obsidian";
 import type { Workflow, WorkflowNode, ExecutionLog } from "../../workflow/types.js";
 import type { StreamChunkUsage } from "../../core/usage.js";
@@ -127,7 +127,7 @@ export class WorkflowExecutionModal extends Modal {
 
       // Get connections from workflow edges
       const nodeEdges = this.workflow.edges.filter(e => e.from === node.id);
-      if (isChoiceDecision(node)) {
+      if (hasNamedBranches(node)) {
         info.choices = nodeEdges.map(edge => ({ label: edge.label || "", target: edge.to }));
       } else if (node.type === "if" || node.type === "while" || (node.type === "decision" && !isBatchDecision(node))) {
         const trueEdge = nodeEdges.find(e => e.label === "true");
@@ -371,6 +371,8 @@ export class WorkflowExecutionModal extends Modal {
       case "if":
       case "while":
         return props.condition || "";
+      case "ontology":
+        return `${props.individual || "?"} → ${props.concepts || "?"}`;
       case "decision":
       case "command":
         return props.prompt?.substring(0, 30) + (props.prompt?.length > 30 ? "..." : "") || "";

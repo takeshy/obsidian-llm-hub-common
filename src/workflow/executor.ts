@@ -16,6 +16,7 @@ import {
   handleVariableNode,
   handleSetNode,
   handleIfNode,
+  handleOntologyNode,
   handleWhileNode,
   handleHttpNode,
   handleJsonNode,
@@ -373,6 +374,18 @@ export class WorkflowExecutor {
             // Push next nodes
             const setNextNodes = getNextNodes(workflow, node.id);
             for (const nextId of setNextNodes.reverse()) {
+              stack.push({ nodeId: nextId, iterationCount: 0 });
+            }
+            break;
+          }
+
+          case "ontology": {
+            const result = await handleOntologyNode(node, context, this.app);
+            options?.abortSignal?.throwIfAborted();
+            const input = { path: result.path, individual: result.individual, concepts: node.properties.concepts };
+            log(node.id, node.type, `Ontology route: ${result.route}`, "success", input, result);
+            addHistoryStep(node.id, node.type, input, result, "success");
+            for (const nextId of getNextNodes(workflow, node.id, result.route).reverse()) {
               stack.push({ nodeId: nextId, iterationCount: 0 });
             }
             break;

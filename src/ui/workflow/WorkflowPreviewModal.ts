@@ -1,4 +1,4 @@
-import { isBatchDecision, isChoiceDecision, choiceBranchEntries } from "../../workflow/decisionOptions.js";
+import { isBatchDecision, hasNamedBranches, choiceBranchEntries } from "../../workflow/decisionOptions.js";
 import { App, Modal, Platform, MarkdownRenderer, Component } from "obsidian";
 import type { GenerationContext, SidebarNode } from "../../workflow/types.js";
 import { t } from "../../i18n/index.js";
@@ -57,6 +57,8 @@ function getNodeSummary(node: SidebarNode): string {
       return properties.path || "";
     case "workflow":
       return properties.path || "";
+    case "ontology":
+      return `${properties.individual || "?"} → ${properties.concepts || "?"}`;
     case "rag-sync":
       return properties.path || "";
     case "mcp":
@@ -234,7 +236,7 @@ export class WorkflowPreviewModal extends Modal {
 
       // Connection info
       const connections: string[] = [];
-      if (isChoiceDecision(node)) {
+      if (hasNamedBranches(node)) {
         for (const [label, target] of choiceBranchEntries(node)) connections.push(`→ ${label}: ${target}`);
       } else if (node.type === "if" || node.type === "while" || (node.type === "decision" && !isBatchDecision(node))) {
         if (node.trueNext) connections.push(`→ ${t("workflow.branchTrue")}: ${node.trueNext}`);

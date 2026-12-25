@@ -193,6 +193,27 @@ Evaluate shared input through Jev or Gemini Decisions API. Gemini always uses ${
 - **next** (for batch): Ordinary next node, or "end". Reference saved values such as {{results.refund}}, {{results.urgency}}, and {{results.request_type}} in later if nodes; noul probabilities can be compared with 0.5.
 Failures, missing/invalid answers, unsupported types, and cancellation stop execution with no branch and no partial saved batch. Cloud API charges apply. No automatic model fallback.
 
+#### ontology
+Evaluate a vault ontology locally with onto-ts. No LLM or active chat ontology is required.
+- **path** (required): Vault-relative .md with a JSON-LD ontology, .jsonld or .json. Supports {{variables}}.
+- **individual** (required): ID of the subject in facts. Supports {{variables}}.
+- **concepts** (required): One fixed concept ID, a comma-separated list or a YAML array of IDs defined by that ontology.
+- **facts** (required): An onto-ts facts object with individuals, JSON text or "{{facts}}". Supply types, values and linked individuals. Preserve numbers and booleans. Omit unknown facts. Only close a property when its list is complete. Tests in the document are ignored.
+- **saveTo** (required without branches): JSON result. Use {{verdict.status}}, {{verdict.route}}, {{verdict.explanation}}, {{verdict.missing}}, {{verdict.citations}}, {{verdict.nextQuestion.question}}, {{verdict.concepts[0].status}} and, for decision tables, {{verdict.decision.outcome}}.
+- **branches** (optional): Map every route to a node ID or "end". For one concept use {entailed: accept, refuted: reject, unknown: ask}. For multiple concepts use each concept ID plus refuted, unknown and ambiguous. Exactly one entailed concept selects its ID. Several give ambiguous. None give unknown if any are unresolved, otherwise refuted. Use route for action selection. Invalid rules or facts and contradictions stop execution.
+- **next** (only without branches): Ordinary next node or "end".
+
+\`\`\`yaml
+- id: check
+  type: ontology
+  path: Knowledge/rules.md
+  individual: order
+  concepts: DiscountOrder
+  facts: {individuals: {order: {types: [Order], values: {total: 4500}}}}
+  saveTo: verdict
+  branches: {entailed: accept, refuted: reject, unknown: ask}
+\`\`\`
+
 #### while
 Loop while condition is true.
 - **condition** (required): Loop condition

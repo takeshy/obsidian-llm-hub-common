@@ -64,6 +64,28 @@ beforeEach(() => {
   } as WorkflowHost);
 });
 
+it("edits an ontology node and clears the ordinary next link when branches are set", async () => {
+  const onSave = vi.fn();
+  const modal = new NodeEditorModal(new App(), {
+    id: "check", type: "ontology", properties: { path: "rules.md", individual: "event", concepts: "HasSeats",
+      facts: "{{facts}}", saveTo: "verdict" }, next: "tail",
+  }, onSave) as any;
+  const toggle = vi.fn();
+  modal.addLinkField = vi.fn(() => ({ settingEl: { toggle } }));
+  modal.addTextField = vi.fn();
+  modal.addTextArea = vi.fn();
+  let update = () => {};
+  modal.renderPropertyFields({ addEventListener: (_event: string, fn: () => void) => { update = fn; } });
+  expect(toggle).toHaveBeenCalledWith(true);
+  expect(modal.addTextField.mock.calls.map((call: unknown[]) => call[1])).toEqual(["path", "individual", "concepts", "saveTo"]);
+  expect(modal.addTextArea.mock.calls.map((call: unknown[]) => call[1])).toContain("facts");
+  modal.editedProperties.branches = '{"entailed":"tail","refuted":"end","unknown":"ask"}';
+  update();
+  expect(toggle).toHaveBeenLastCalledWith(false);
+  await modal.save();
+  expect(onSave.mock.calls[0][0]).toMatchObject({ next: undefined, properties: { branches: modal.editedProperties.branches } });
+});
+
 describe("Workflow Jev checkbox", () => {
   it("inherits the index preference and saves an explicit OFF override", async () => {
     state.getOptions = () => ({ jevEnabled: true, searchUntilFound: true });

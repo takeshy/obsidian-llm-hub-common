@@ -55,6 +55,7 @@ export const ko = {
   "workflow.nodeType.fileSave": "파일 저장",
   "workflow.nodeType.workflow": "워크플로우",
   "workflow.nodeType.ragSync": "RAG 동기화",
+  "workflow.nodeType.ontology": "온톨로지 판정",
   "workflow.nodeType.mcp": "MCP",
   "workflow.nodeType.obsidianCommand": "Obsidian 명령",
   "workflow.nodeType.sleep": "대기",

@@ -1,4 +1,4 @@
-import { isBatchDecision, isChoiceDecision, choiceBranchEntries } from "../../workflow/decisionOptions.js";
+import { isBatchDecision, hasNamedBranches, choiceBranchEntries } from "../../workflow/decisionOptions.js";
 import { useState, useEffect, useCallback, useRef } from "preact/compat";
 import { FolderOpen, Keyboard, KeyboardOff, Plus, Sparkles, Zap, ZapOff } from "lucide-preact";
 import type { TargetedDragEvent, TargetedEvent } from "preact";
@@ -45,6 +45,7 @@ const ADDABLE_NODE_TYPES: WorkflowNodeType[] = [
   "set",
   "if",
   "decision",
+  "ontology",
   "while",
   "command",
   "http",
@@ -107,6 +108,8 @@ function getDefaultProperties(type: WorkflowNodeType): Record<string, string> {
       return { mode: "select", title: "", extensions: "", default: "", saveTo: "", savePathTo: "" };
     case "workflow":
       return { path: "", input: "", output: "", prefix: "" };
+    case "ontology":
+      return { path: "", individual: "", concepts: "", facts: "", saveTo: "verdict", branches: "" };
     case "rag-sync":
       return { path: "", oldPath: "", ragSetting: "", saveTo: "" };
     case "file-save":
@@ -137,7 +140,7 @@ function buildIncomingMap(nodes: SidebarNode[]): Map<string, IncomingConnection[
   const map = new Map<string, IncomingConnection[]>();
 
   for (const node of nodes) {
-    if (isChoiceDecision(node)) {
+    if (hasNamedBranches(node)) {
       for (const [label, target] of choiceBranchEntries(node)) {
         const existing = map.get(target) || [];
         existing.push({ from: node.id, type: "choice", label }); map.set(target, existing);
@@ -179,7 +182,7 @@ function buildOutgoingMap(nodes: SidebarNode[]): Map<string, OutgoingConnection[
 
   for (const node of nodes) {
     const connections: OutgoingConnection[] = [];
-    if (isChoiceDecision(node)) {
+    if (hasNamedBranches(node)) {
       for (const [label, to] of choiceBranchEntries(node)) connections.push({ to, type: "choice", label });
       map.set(node.id, connections); continue;
     }
@@ -239,6 +242,8 @@ function getNodeSummary(node: SidebarNode): string {
       return node.properties["title"] || "(no title)";
     case "workflow":
       return node.properties["path"] || "(no path)";
+    case "ontology":
+      return `${node.properties.individual || "?"} → ${node.properties.concepts || "?"}`;
     case "rag-sync":
       return `${node.properties["path"]} → ${node.properties["ragSetting"]}`;
     case "file-save":
@@ -322,10 +327,10 @@ ${result.nodes.map(node => {
       }
     }
   }
-  if (!isChoiceDecision(node) && (node.type === "if" || node.type === "while" || (node.type === "decision" && !isBatchDecision(node)))) {
+  if (!hasNamedBranches(node) && (node.type === "if" || node.type === "while" || (node.type === "decision" && !isBatchDecision(node)))) {
     if (node.trueNext) lines.push(`    trueNext: ${node.trueNext}`);
     if (node.falseNext) lines.push(`    falseNext: ${node.falseNext}`);
-  } else if (!isChoiceDecision(node) && node.next) {
+  } else if (!hasNamedBranches(node) && node.next) {
     lines.push(`    next: ${node.next}`);
   }
   return lines.join("\n");
@@ -740,10 +745,10 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
             entry[key] = value;
           }
         }
-        if (!isChoiceDecision(node) && (node.type === "if" || node.type === "while" || (node.type === "decision" && !isBatchDecision(node)))) {
+        if (!hasNamedBranches(node) && (node.type === "if" || node.type === "while" || (node.type === "decision" && !isBatchDecision(node)))) {
           if (node.trueNext) entry.trueNext = node.trueNext;
           if (node.falseNext) entry.falseNext = node.falseNext;
-        } else if (!isChoiceDecision(node) && node.next) {
+        } else if (!hasNamedBranches(node) && node.next) {
           entry.next = node.next;
         }
         return entry;
@@ -1605,7 +1610,7 @@ export default function WorkflowPanel({ app }: WorkflowPanelProps) {
                   </div>
 
                   {/* Outgoing connections */}
-                  {isChoiceDecision(node) ? (
+                  {hasNamedBranches(node) ? (
                     <div className={cls("workflow-node-branch")}>
                       {choiceBranchEntries(node).map(([label, target]) => (
                         <div key={label} className={cls("workflow-branch-row")}>

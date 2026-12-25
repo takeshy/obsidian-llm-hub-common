@@ -1609,7 +1609,7 @@ ${currentRequest}${existingContext}`;
 
 Check for:
 1. **Completeness**: Does the workflow fulfill all aspects of the request?
-2. **Correctness**: Are node types valid? Are connections (next, trueNext, falseNext) properly set? Are variables initialized before use? NOTE: The \`value\` field on a variable node is OPTIONAL — omitting it defaults to "" for new variables and preserves the existing value for variables already set (input declaration). Do NOT flag missing \`value\` as an issue; only flag real problems (wrong type, broken references, undefined variables being read, etc.).
+2. **Correctness**: Are node types valid? Are connections (next, trueNext, falseNext, or named branches) properly set? Are variables initialized before use? NOTE: The \`value\` field on a variable node is OPTIONAL — omitting it defaults to "" for new variables and preserves the existing value for variables already set (input declaration). Do NOT flag missing \`value\` as an issue; only flag real problems (wrong type, broken references, undefined variables being read, etc.).
    IMPORTANT: Do NOT flag "workflow does not output variable X to chat" as an issue. When a skill workflow runs, ALL variables whose name does not start with \`_\` are automatically returned to the chat AI, which presents them to the user as guided by the SKILL.md instructions. A final \`command\` node just to "display" a value is UNNECESSARY — a \`command\` node runs an LLM call inside the workflow and saves to a variable; it does not write directly to the chat. If the concern is that the user should see a specific variable, the fix belongs in the SKILL.md instructions body (e.g., "output \`ogpMarkdown\` verbatim"), not in the workflow YAML.
    IMPORTANT: A successful \`prompt-file\` node always resolves and validates a file before setting \`saveFileTo\`. In hotkey mode it uses the active Markdown file; otherwise it opens the picker. Cancellation, an invalid path, or a read failure throws and stops the workflow. Do NOT claim that execution can continue with an empty \`saveFileTo.path\`, and do NOT request a redundant script/if path-presence guard before a downstream \`rag-sync\` node. Flag the path only when \`saveFileTo\` itself is missing or the workflow references the wrong variable.
    IMPORTANT: For a \`rag-sync\` node, \`path\` is OPTIONAL. Omitting the property or setting it to an empty string runs a full incremental sync. Do NOT reject a workflow because this node omits \`path\`, and do NOT ask for a redundant path input variable. \`ragSetting\` supports \`{{variables}}\`; omitted or empty values use the selected RAG setting.
@@ -1846,7 +1846,7 @@ workflows:
 4. Include a descriptive "name" field
 5. Use unique, descriptive node IDs (e.g., "read-input", "process-data", "save-result")
 6. Ensure all variables are initialized before use
-7. Use proper control flow (next, trueNext, falseNext)
+7. Use proper control flow (next, trueNext, falseNext, or named branches)
 8. Use the "comment" property on nodes to describe each step's purpose`;
     } else if (isSkill) {
       outputRules = `1. First, output the SKILL.md instructions body (detailed AI behavioral guidelines)
@@ -1856,14 +1856,14 @@ workflows:
 5. Include a descriptive "name" field
 6. Use unique, descriptive node IDs (e.g., "read-input", "process-data", "save-result")
 7. Ensure all variables are initialized before use
-8. Use proper control flow (next, trueNext, falseNext)`;
+8. Use proper control flow (next, trueNext, falseNext, or named branches)`;
     } else if (outputAsMarkdown) {
       outputRules = `1. Output a Markdown document containing the workflow inside a \`\`\`workflow code block
 2. The YAML inside the code block must be valid and parseable
 3. Include a descriptive "name" field
 4. Use unique, descriptive node IDs (e.g., "read-input", "process-data", "save-result")
 5. Ensure all variables are initialized before use
-6. Use proper control flow (next, trueNext, falseNext)
+6. Use proper control flow (next, trueNext, falseNext, or named branches)
 7. Include a processing overview and description BEFORE the workflow code block as Markdown text
 8. Use the "comment" property on nodes to describe each step's purpose`;
     } else {
@@ -1872,7 +1872,7 @@ workflows:
 3. Include a descriptive "name" field
 4. Use unique, descriptive node IDs (e.g., "read-input", "process-data", "save-result")
 5. Ensure all variables are initialized before use
-6. Use proper control flow (next, trueNext, falseNext)
+6. Use proper control flow (next, trueNext, falseNext, or named branches)
 7. Start output directly with "name:" - no code fences, no explanation`;
     }
 

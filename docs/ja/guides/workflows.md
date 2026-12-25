@@ -4,18 +4,41 @@
 
 ## 対応ノード一覧 (`WORKFLOW_NODE_TYPES`)
 
-制御構文・AI・Vault ノート・ファイル・外部連携をカバーする 26 種類のノードを定義しています。
+制御構文・AI・Vault ノート・ファイル・外部連携をカバーする 27 種類のノードを定義しています。
 
 | カテゴリ | ノード種別 |
 | --- | --- |
 | 変数・データ | `variable`, `set`, `json` |
-| 制御フロー | `if`, `decision`, `while`, `sleep`, `workflow` |
+| 制御フロー | `if`, `decision`, `ontology`, `while`, `sleep`, `workflow` |
 | AI・RAG | `command`, `rag-sync` |
 | Vault ノート | `note`, `note-read`, `note-search`, `note-list`, `folder-list`, `open` |
 | ファイル・入力 | `dialog`, `prompt-file`, `prompt-selection`, `file-explorer`, `file-save` |
 | 外部連携 | `http`, `mcp`, `obsidian-command`, `script`, `shell` |
 
 型ガード `isWorkflowNodeType(value)` でノード種別を検証でき、`workflowToMermaid(workflow)` で Mermaid 図へ変換できます。
+
+## オントロジー判定（`ontology`）
+
+[Seats.md](../../examples/Seats.md) を保管庫の `Knowledge/Seats.md` に置き、[SeatCheck.md](../../examples/SeatCheck.md) をワークフローパネルで開いて実行します。空席数に 2 を選ぶと「空席あり」、0 なら「満席」、不明なら「要確認」となり、次に確認する質問が表示されます。チャットの選択状態に関係なく、ローカルで判定します。
+
+```yaml
+- id: check
+  type: ontology
+  path: Knowledge/Seats.md
+  individual: event
+  concepts: HasSeats
+  facts:
+    individuals:
+      event: {types: [Event], values: {seatsLeft: 2}}
+  saveTo: verdict
+  branches: {entailed: available, refuted: full, unknown: ask}
+```
+
+`path` には読み取り可能な保管庫内の Markdown、JSON-LD、JSON の相対パスを指定します。`facts` は上記のようなオブジェクトか、`facts: "{{input}}"` のように JSON を持つ変数で渡します。JSON テンプレート内で数値・真偽値・オブジェクトを埋め込む場合は変数を引用符で囲みません。文字列内の変数は自動でエスケープされます。関連する個体は ID でつなぎ、すべての関連先が確定した場合だけ `closed` を指定します。ノート内のテスト例は判定に使いません。入力の誤りや矛盾があれば実行を停止します。
+
+後続ノードでは `{{verdict.status}}` で判定、`{{verdict.explanation}}` で根拠、`{{verdict.missing}}` で不足情報、`{{verdict.citations}}` で出典を参照できます。質問があれば `{{verdict.nextQuestion.question}}`、決定表があれば `{{verdict.decision.status}}` と `{{verdict.decision.outcome}}` も使えます。`branches` を省くと結果を保存して通常の `next` に進みます。分岐する場合は全経路にノード ID か `end` を指定します。
+
+複数の行動から選ぶには、`concepts: [AskPeers, ShowAnswers]` と `branches: {AskPeers: ask, ShowAnswers: show, unknown: clarify, refuted: end, ambiguous: review}` のように指定します。1 件だけ成立すればその概念 ID、複数成立すれば `ambiguous` に進みます。成立がなく、不明が残れば `unknown`、全件反証なら `refuted` です。1 件以上成立すると全体の `status` は `entailed` になるため、行動を選ぶときは `{{verdict.route}}` を使います。個別の判定は `{{verdict.concepts[0].status}}` などで参照できます。
 
 ## `WorkflowHost` の実装
 

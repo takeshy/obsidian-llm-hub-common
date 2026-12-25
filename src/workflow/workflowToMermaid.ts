@@ -1,4 +1,4 @@
-import { isBatchDecision, isChoiceDecision, choiceBranchEntries } from "./decisionOptions.js";
+import { isBatchDecision, hasNamedBranches, choiceBranchEntries } from "./decisionOptions.js";
 // Workflow to Mermaid flowchart converter
 
 import type { SidebarNode } from "./types.js";
@@ -86,6 +86,9 @@ function getNodeLabel(node: SidebarNode): string {
     case "json":
       label = `**${id}**\nJSON: ${p.source || ""}\n→ ${p.saveTo || ""}`;
       break;
+    case "ontology":
+      label = `**${id}**\nOntology: ${p.individual || ""}\n→ ${p.concepts || ""}`;
+      break;
     case "rag-sync":
       label = `**${id}**\nRAG: ${p.path || ""}\n→ ${p.ragSetting || ""}`;
       break;
@@ -125,6 +128,8 @@ function getMermaidShape(node: SidebarNode, label: string): string {
   switch (node.type) {
     case "decision":
       return `${safeId}{"◇ DECISION<br/>${safeLabel}"}`;
+    case "ontology":
+      return hasNamedBranches(node) ? `${safeId}{"${safeLabel}"}` : `${safeId}["${safeLabel}"]`;
     case "if":
       return `${safeId}{"◇ IF<br/>${safeLabel}"}`;
     case "while":
@@ -170,7 +175,7 @@ export function sidebarNodesToMermaid(nodes: SidebarNode[]): string {
 
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
-    if (isChoiceDecision(node)) {
+    if (hasNamedBranches(node)) {
       for (const [label, target] of choiceBranchEntries(node)) {
         if (nodeIdSet.has(target) || target === "end") edges.push({ from: node.id, to: target, label });
       }
@@ -237,7 +242,7 @@ export function sidebarNodesToMermaid(nodes: SidebarNode[]): string {
 
     const nodeEdges = outgoing.get(node.id) || [];
 
-    if (isChoiceDecision(node)) {
+    if (hasNamedBranches(node)) {
       for (const edge of nodeEdges) {
         const target = edge.to === "end" ? "FINISH" : edge.to.replace(/-/g, "_");
         if (edge.to === "end") hasTerminal = true; else defineNode(edge.to);

@@ -118,13 +118,13 @@ export function getVariable(context: ExecutionContext, name: string): string | n
 // Replace {{variable}} or {{variable.path.to.value}} placeholders with actual values
 export function replaceVariables(
   template: string,
-  context: ExecutionContext
+  context: ExecutionContext,
+  maxIterations = 10
 ): string {
   // Loop until no more replacements are made (handles nested variables like {{arr[{{i}}].value}})
   let result = template;
   let previousResult = "";
   let iterations = 0;
-  const maxIterations = 10; // Prevent infinite loops
 
   while (result !== previousResult && iterations < maxIterations) {
     previousResult = result;

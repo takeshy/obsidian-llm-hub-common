@@ -1,4 +1,4 @@
-import { isBatchDecision, isChoiceDecision, choiceBranchEntries } from "../../workflow/decisionOptions.js";
+import { isBatchDecision, hasNamedBranches, choiceBranchEntries } from "../../workflow/decisionOptions.js";
 import { App, Modal, TFile } from "obsidian";
 import { t } from "../../i18n/index.js";
 import { loadFromCodeBlock, LoadResult, WorkflowBlockData } from "../../workflow/codeblockSync.js";
@@ -20,7 +20,7 @@ interface IncomingConnection {
 function buildIncomingMap(nodes: SidebarNode[]): Map<string, IncomingConnection[]> {
   const incoming = new Map<string, IncomingConnection[]>();
   for (const node of nodes) {
-    if (isChoiceDecision(node)) {
+    if (hasNamedBranches(node)) {
       for (const [label, target] of choiceBranchEntries(node)) {
         const existing = incoming.get(target) ?? [];
         existing.push({ from: node.id, type: "choice", label }); incoming.set(target, existing);
@@ -81,6 +81,8 @@ function getNodeSummary(node: SidebarNode): string {
       return node.properties["title"] || "(no title)";
     case "workflow":
       return node.properties["path"] || "(no path)";
+    case "ontology":
+      return `${node.properties.individual || "?"} → ${node.properties.concepts || "?"}`;
     case "rag-sync":
       return `${node.properties["path"]} → ${node.properties["ragSetting"]}`;
     case "file-save":
@@ -441,7 +443,7 @@ export class WorkflowSelectorModal extends Modal {
       }
 
       // Branch info for if/while nodes
-      if (isChoiceDecision(node)) {
+      if (hasNamedBranches(node)) {
         const branchInfo = nodeWrapper.createDiv({ cls: cls("workflow-node-branch") });
         for (const [label, target] of choiceBranchEntries(node)) {
           const row = branchInfo.createDiv({ cls: cls("workflow-branch-row") });

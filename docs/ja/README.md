@@ -15,7 +15,7 @@
   - **マークアップ重複はテスト失敗**: `obsidian-llm-hub-common/check-markup` が共通スタイル定義のクラス名を走査し、ホスト側での UI 再実装を防止します。
 - **共通コア・プロバイダーサービス (`./core`, `./chat`)**: Gemini Interactions / GenerateContent のツールループ、ローカル Ollama / OpenAI 互換の HTTP フレーミング・インラインツール復旧、チャットターン管理、音声チャット・外部 speech-popup 連携、不可逆な Grounding 自動保存制限ポリシー。
 - **ハイブリッド BM25 + ベクトル検索 (`./core`, `./settings`)**: Obsidian 非依存の `Bm25Index`、`ChunkBm25Index`、NFKC + `Intl.Segmenter` 日本語対応トークナイザー、RRF 統合（`reciprocalRankFusion` / `collectHybridCandidates`）、9 言語対応の設定 UI。
-- **ワークフローエンジン & モーダル (`./workflow`, `./modals`)**: 26 種類のノード（`command`, `if`, `decision`, `while`, `http`, `note*`, `mcp`, `script`, `shell` 等）、YAML / コードブロック同期、Mermaid 出力、イベントトリガー、各種 Obsidian モーダル。
+- **ワークフローエンジン & モーダル (`./workflow`, `./modals`)**: 27 種類のノード（`command`, `if`, `decision`, `ontology`, `while`, `http`, `note*`, `mcp`, `script`, `shell` 等）、YAML / コードブロック同期、Mermaid 出力、イベントトリガー、各種 Obsidian モーダル。
 - **スキル・OKF バンドル・オントロジー (`./skills`)**: スキル読み込み、OKF ドキュメントツール、`onto-ts` ベースの `describe_ontology` / `classify_with_ontology` / `validate_ontology` ツール。
 - **9 言語 i18n レジストリ (`./i18n`)**: `en`, `ja`, `es`, `fr`, `zh`, `ko`, `pt`, `it`, `de` を同梱し、ホスト側のカタログで文言を上書き可能。
 

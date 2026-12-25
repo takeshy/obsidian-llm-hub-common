@@ -24,6 +24,7 @@ export const WORKFLOW_NODE_LABEL_KEYS: Record<WorkflowNodeType, string> = {
   "file-save": "workflow.nodeType.fileSave",
   workflow: "workflow.nodeType.workflow",
   "rag-sync": "workflow.nodeType.ragSync",
+  ontology: "workflow.nodeType.ontology",
   mcp: "workflow.nodeType.mcp",
   "obsidian-command": "workflow.nodeType.obsidianCommand",
   sleep: "workflow.nodeType.sleep",

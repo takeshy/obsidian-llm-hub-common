@@ -55,6 +55,7 @@ export const zh = {
   "workflow.nodeType.fileSave": "保存文件",
   "workflow.nodeType.workflow": "工作流",
   "workflow.nodeType.ragSync": "RAG 同步",
+  "workflow.nodeType.ontology": "本体判定",
   "workflow.nodeType.mcp": "MCP",
   "workflow.nodeType.obsidianCommand": "Obsidian 命令",
   "workflow.nodeType.sleep": "暂停",

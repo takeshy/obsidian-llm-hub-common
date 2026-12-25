@@ -1,4 +1,5 @@
-import { isBatchDecision, isChoiceDecision, parseDecisionBranches } from "./decisionOptions.js";
+import { isBatchDecision, hasNamedBranches, parseDecisionBranches } from "./decisionOptions.js";
+import { validateOntologyNode } from "./ontologyOptions.js";
 import { parseYaml, stringifyYaml } from "obsidian";
 import { t } from "../i18n/index.js";
 import { Workflow, WorkflowEdge, WorkflowNode, WorkflowOptions, type WorkflowNodeType, isWorkflowNodeType, normalizeValue } from "./types.js";
@@ -53,6 +54,7 @@ const WORKFLOW_YAML_KEYS = new Set([
   // workflow / integration
   "command", "input", "output", "prefix", "duration",
   "oldPath", "ragSetting", "decisionType", "criteria", "threshold", "branches", "questions",
+  "individual", "facts", "concepts",
   // top-level
   "nodes",
 ]);
@@ -336,8 +338,15 @@ export function parseWorkflowFromMarkdown(content: string): Workflow {
     const rawNode = nodesList[i];
     const { id, type: typeRaw } = rawNode;
 
-    if (typeRaw === "decision" && isChoiceDecision(workflow.nodes.get(id)!)) {
-      const branches = parseDecisionBranches(workflow.nodes.get(id)!.properties.branches || "");
+    const node = workflow.nodes.get(id)!;
+    const branches = hasNamedBranches(node) ? parseDecisionBranches(node.properties.branches || "") : undefined;
+    if (typeRaw === "ontology") {
+      if ((branches && rawNode.next) || rawNode.trueNext || rawNode.falseNext) {
+        throw new Error(`Ontology node ${id} accepts either branches or next`);
+      }
+      validateOntologyNode(node, branches);
+    }
+    if (branches) {
       if (!Object.keys(branches).length) throw new Error(`Node ${id} missing choice branches`);
       for (const [choice, target] of Object.entries(branches)) {
         if (isTerminator(target)) continue;
@@ -408,7 +417,7 @@ export function getNextNodes(
     (edge) => edge.from === currentNodeId
   );
 
-  if (currentNode.type === "if" || currentNode.type === "while" || (currentNode.type === "decision" && !isBatchDecision(currentNode))) {
+  if (hasNamedBranches(currentNode) || currentNode.type === "if" || currentNode.type === "while" || (currentNode.type === "decision" && !isBatchDecision(currentNode))) {
     if (conditionResult !== undefined) {
       const expectedLabel = typeof conditionResult === "string" ? conditionResult : conditionResult ? "true" : "false";
       for (const edge of outgoingEdges) {

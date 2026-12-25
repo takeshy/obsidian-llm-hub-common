@@ -4,18 +4,41 @@
 
 ## Supported Node Types (`WORKFLOW_NODE_TYPES`)
 
-The engine defines 26 node types across control flow, AI, vault notes, files, and integrations:
+The engine defines 27 node types across control flow, AI, vault notes, files, and integrations.
 
 | Category | Node Types |
 | --- | --- |
 | Variables & Data | `variable`, `set`, `json` |
-| Control Flow | `if`, `decision`, `while`, `sleep`, `workflow` |
+| Control Flow | `if`, `decision`, `ontology`, `while`, `sleep`, `workflow` |
 | AI & RAG | `command`, `rag-sync` |
 | Vault Notes | `note`, `note-read`, `note-search`, `note-list`, `folder-list`, `open` |
 | Files & Prompts | `dialog`, `prompt-file`, `prompt-selection`, `file-explorer`, `file-save` |
 | Integrations | `http`, `mcp`, `obsidian-command`, `script`, `shell` |
 
 Use `isWorkflowNodeType(value)` to validate node types and `workflowToMermaid(workflow)` to render a workflow graph as Mermaid syntax.
+
+## Local rules with `ontology`
+
+Save [Seats.md](../examples/Seats.md) at `Knowledge/Seats.md` in the vault and open [SeatCheck.md](../examples/SeatCheck.md) in the workflow panel. The example prompts for a seat count. Two seats lead to the available branch, zero to full and an omitted count to a follow-up question. All reasoning runs locally, independently of chat settings.
+
+```yaml
+- id: check
+  type: ontology
+  path: Knowledge/Seats.md
+  individual: event
+  concepts: HasSeats
+  facts:
+    individuals:
+      event: {types: [Event], values: {seatsLeft: 2}}
+  saveTo: verdict
+  branches: {entailed: available, refuted: full, unknown: ask}
+```
+
+Use a vault-relative Markdown ontology, JSON-LD, or JSON schema within the permitted folders. A workflow can supply a facts object or a JSON variable such as `facts: "{{input}}"`. In JSON templates, leave placeholders unquoted for numbers, booleans and objects. Inside a quoted string, substitutions are escaped automatically. Supply related individuals by ID and mark a relation `closed` only when all links are known. The node ignores test examples in the rules note. Invalid input or inconsistent facts stop execution.
+
+Use `{{verdict.status}}`, `{{verdict.explanation}}`, `{{verdict.missing}}`, `{{verdict.citations}}` and `{{verdict.concepts[0].status}}` downstream. When available, `{{verdict.nextQuestion.question}}` suggests what to ask. A decision table also returns `{{verdict.decision.status}}` and `{{verdict.decision.outcome}}`. Omit `branches` to save the result and continue via `next`. Otherwise specify every route, using `end` to finish.
+
+For multiple candidates, set `concepts: [AskPeers, ShowAnswers]` and `branches: {AskPeers: ask, ShowAnswers: show, unknown: clarify, refuted: end, ambiguous: review}`. Only a unique match selects an action. Use `{{verdict.route}}` for routing. The overall status is entailed if any candidate matches, even when several do. With no matches the route is unknown if any candidate is unresolved, otherwise refuted.
 
 ## Implementing `WorkflowHost`
 

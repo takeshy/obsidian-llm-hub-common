@@ -55,6 +55,7 @@ export const es = {
   "workflow.nodeType.fileSave": "Guardar archivo",
   "workflow.nodeType.workflow": "Flujo de trabajo",
   "workflow.nodeType.ragSync": "Sincronización RAG",
+  "workflow.nodeType.ontology": "Ontología",
   "workflow.nodeType.mcp": "MCP",
   "workflow.nodeType.obsidianCommand": "Comando de Obsidian",
   "workflow.nodeType.sleep": "Pausa",

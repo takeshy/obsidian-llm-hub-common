@@ -186,6 +186,16 @@ export class NodeEditorModal extends Modal {
         );
         break;
 
+      case "ontology":
+        this.addTextField(container, "path", t("nodeEditor.ontologyPath"), "Knowledge/rules.md");
+        this.addTextField(container, "individual", t("nodeEditor.ontologyIndividual"), "order");
+        this.addTextField(container, "concepts", t("nodeEditor.ontologyConcepts"), "DiscountOrder");
+        this.addTextArea(container, "facts", t("nodeEditor.ontologyFacts"), '{"individuals":{"order":{"types":["Order"],"values":{"total":4500}}}}');
+        this.addTextField(container, "saveTo", t("nodeEditor.saveTo"), "verdict");
+        this.addTextArea(container, "branches", t("nodeEditor.ontologyBranches"), '{"entailed":"yes","refuted":"no","unknown":"ask"}');
+        new Setting(container).setDesc(t("nodeEditor.ontologyBranches.desc"));
+        break;
+
       case "decision": {
         const mode = this.editedProperties.decisionType || "boolean";
         new Setting(container).setName(t("nodeEditor.decisionType")).addDropdown(dropdown => {
@@ -555,7 +565,12 @@ export class NodeEditorModal extends Modal {
       this.addLinkField(container, "trueNext", t("nodeEditor.trueNext"), t("nodeEditor.trueNext.placeholder"));
       this.addLinkField(container, "falseNext", t("nodeEditor.falseNext"), t("nodeEditor.falseNext.placeholder"));
     } else if (!isChoice) {
-      this.addLinkField(container, "next", t("nodeEditor.nextNode"), t("nodeEditor.nextNode.placeholder"));
+      const link = this.addLinkField(container, "next", t("nodeEditor.nextNode"), t("nodeEditor.nextNode.placeholder"));
+      if (this.node.type === "ontology") {
+        const update = () => link.settingEl.toggle(!this.editedProperties.branches?.trim());
+        update();
+        container.addEventListener("input", update);
+      }
     }
   }
 
@@ -674,7 +689,7 @@ export class NodeEditorModal extends Modal {
     key: "next" | "trueNext" | "falseNext",
     name: string,
     placeholder: string
-  ): void {
+  ): Setting {
     const currentValue =
       key === "next"
         ? this.editedNext
@@ -682,7 +697,7 @@ export class NodeEditorModal extends Modal {
           ? this.editedTrueNext
           : this.editedFalseNext;
 
-    new Setting(container).setName(name).addText((text) => {
+    return new Setting(container).setName(name).addText((text) => {
       text.setPlaceholder(placeholder);
       text.setValue(currentValue || "");
       text.onChange((value) => {
@@ -834,7 +849,7 @@ export class NodeEditorModal extends Modal {
     const updatedNode: SidebarNode = {
       ...this.node,
       properties: expandedProperties,
-      next: this.editedNext?.trim() || undefined,
+      next: this.node.type === "ontology" && expandedProperties.branches?.trim() ? undefined : this.editedNext?.trim() || undefined,
       trueNext: this.editedTrueNext?.trim() || undefined,
       falseNext: this.editedFalseNext?.trim() || undefined,
     };

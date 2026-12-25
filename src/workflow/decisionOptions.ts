@@ -17,6 +17,10 @@ export function isChoiceDecision(node: Pick<WorkflowNode, "type" | "properties">
   return node.type === "decision" && node.properties.decisionType === "choice";
 }
 
+export function hasNamedBranches(node: Pick<WorkflowNode, "type" | "properties">): boolean {
+  return isChoiceDecision(node) || (node.type === "ontology" && !!node.properties.branches?.trim());
+}
+
 export function parseDecisionBranches(value: string): Record<string, string> {
   let branches: unknown;
   try { branches = JSON.parse(value); } catch { throw new Error("Choice branches must be a JSON object mapping choices to node IDs"); }
@@ -29,7 +33,7 @@ export function parseDecisionBranches(value: string): Record<string, string> {
 
 /** Partial choices remain editable even before valid route JSON has been entered. */
 export function choiceBranchEntries(node: Pick<SidebarNode, "type" | "properties">): [string, string][] {
-  if (!isChoiceDecision(node)) return [];
+  if (!hasNamedBranches(node)) return [];
   try { return Object.entries(parseDecisionBranches(node.properties.branches || "")); } catch { return []; }
 }
 
