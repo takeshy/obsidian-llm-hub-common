@@ -659,6 +659,7 @@ export const en = {
   "workflow.branchNext": "(next)",
   "workflow.browseAllWorkflows": "Browse all workflows...",
   "workflow.completedSuccessfully": "Workflow completed successfully",
+  "workflow.historyNeedsEncryption": "This run read an encrypted file, so its history was not saved. To keep the history of such runs, turn on \"{{setting}}\" in the settings.",
   "workflow.configureEventTriggers": "Configure event triggers for this workflow",
   "workflow.createHintSkill": "Skill: bundles instructions and workflows the chat assistant can call on demand when the conversation matches its description.",
   "workflow.createHintWorkflow": "Workflow: automates a predefined series of steps, run from the sidebar panel or a hotkey.",

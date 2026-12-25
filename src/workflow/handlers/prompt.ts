@@ -131,6 +131,7 @@ export async function handlePromptFileNode(
     }
     try {
       content = await decryptFileContent(content, password);
+      if (context.decryption) context.decryption.used = true;
       cryptoCache.setPassword(password);
     } catch {
       throw new Error(`Failed to decrypt file (wrong password?): ${file.path}`);

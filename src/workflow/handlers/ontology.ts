@@ -11,24 +11,48 @@ function issuesText(issues: readonly { path: string; message: string }[]) {
   return issues.map(issue => `${issue.path}: ${issue.message}`).join("\n");
 }
 
+const PLACEHOLDER = /\{\{[\w.[\]]+(?::json)?\}\}/g;
+
+function unresolved(variable: string) {
+  return new Error(`Unresolved variable in ontology facts: ${variable}. `
+    + "Use {{name}}, {{name.field}} or {{name[index]}} with letters, digits and underscores.");
+}
+
+// An unquoted placeholder must hold one complete JSON value. Reject fragments, even if
+// they would fit into the template. Errors name the variable and never repeat its value.
+function jsonValue(value: string, variable: string): string {
+  if (!value.trim()) {
+    throw new Error(`Variable ${variable} in ontology facts is empty. Omit the property when its value is unknown.`);
+  }
+  // LLM answers often wrap JSON in a code fence, which the json node accepts as well.
+  for (const json of [value, /```(?:json)?\s*([\s\S]*?)```/.exec(value)?.[1]]) {
+    if (json === undefined) continue;
+    try { return JSON.stringify(JSON.parse(json)); } catch { /* try the fenced part, then report the variable */ }
+  }
+  throw new Error(`Variable ${variable} in ontology facts must hold one complete JSON value. `
+    + "Put the placeholder in quotes to use it as text.");
+}
+
 // Interpolate strings as strings and unquoted placeholders as one complete JSON
 // value. A quote or comma in a dialog response must never add another fact.
 function expandFacts(template: string, context: ExecutionContext): FactsJSON {
   function resolve(token: string) {
     const variable = token.replace(":json}}", "}}");
     const value = replaceVariables(variable, context, 1);
-    if (value === variable) throw new Error(`Unresolved variable in ontology facts: ${variable}`);
+    if (value === variable) throw unresolved(variable);
     return value;
   }
   try {
-    const json = template.replace(/"(?:[^"\\]|\\.)*"|\{\{[\w.[\]]+(?::json)?\}\}/g, token => {
+    const json = template.replace(/"(?:[^"\\]|\\.)*"|\{\{[\w.[\]]+(?::json)?\}\}|\{\{[^"]*?(?:\}\}|(?="|$))/g, token => {
       if (token.startsWith('"')) {
         const text = JSON.parse(token) as string;
-        return JSON.stringify(text.replace(/\{\{[\w.[\]]+(?::json)?\}\}/g, resolve));
+        // Text left unexpanded would be compared as a fact and could refute a rule. Check the
+        // template only, because braces inside a variable's value are ordinary text.
+        if (text.replace(PLACEHOLDER, "").includes("{{")) throw unresolved(text.slice(text.indexOf("{{")));
+        return JSON.stringify(text.replace(PLACEHOLDER, resolve));
       }
-      const value = resolve(token);
-      JSON.parse(value); // Reject fragments, even if they would fit into the template.
-      return value;
+      if (token.replace(PLACEHOLDER, "")) throw unresolved(token);
+      return jsonValue(resolve(token), token);
     });
     const input = JSON.parse(json) as unknown;
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new SyntaxError();
@@ -39,10 +63,15 @@ function expandFacts(template: string, context: ExecutionContext): FactsJSON {
   }
 }
 
-export async function handleOntologyNode(node: WorkflowNode, context: ExecutionContext, app: App) {
+/** `record` receives the input for the log: first the facts template, then the facts that were judged. */
+export async function handleOntologyNode(
+  node: WorkflowNode, context: ExecutionContext, app: App, record?: (input: Record<string, unknown>) => void,
+) {
   const props = node.properties;
   const path = replaceVariables(props.path, context).trim();
   const individual = replaceVariables(props.individual, context).trim();
+  const input = { path, individual, concepts: props.concepts, facts: props.facts as unknown };
+  record?.(input);
   const concepts = ontologyConcepts(props.concepts);
   if (!normalizeVaultScopePath(path) || !/\.(md|jsonld|json)$/i.test(path)) {
     throw new Error("Ontology path must point to a .md, .jsonld or .json file in the vault");
@@ -61,6 +90,7 @@ export async function handleOntologyNode(node: WorkflowNode, context: ExecutionC
 
   // Always use the caller's facts. Embedded test cases belong to the document editor.
   const facts = expandFacts(props.facts, context);
+  record?.({ ...input, facts });
   let snapshot;
   try {
     snapshot = worldFromFacts(doc.schema, facts).reason();

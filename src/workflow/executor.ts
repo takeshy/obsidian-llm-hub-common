@@ -1,6 +1,6 @@
 import { isBatchDecision, getDecisionNodeQuestions, getDecisionNodeDefinition, decisionThreshold, parseDecisionBranches, validateChoiceBranches } from "./decisionOptions.js";
 import { validateDecisionValue, validateDecisionResults } from "../core/decision.js";
-import { App, TFile } from "obsidian";
+import { App, Notice, TFile } from "obsidian";
 import type { StreamChunkUsage } from "../core/usage.js";
 import {
   Workflow,
@@ -41,7 +41,7 @@ import {
 } from "./handlers/index.js";
 import { parseWorkflowFromMarkdown } from "./parser.js";
 import { ExecutionHistoryManager, EncryptionConfig } from "./history.js";
-import { isEncryptedFile } from "../core/index.js";
+import { t } from "../i18n/index.js";
 import { workflowHost, workflowTracing } from "./host.js";
 import { formatError } from "../core/index.js";
 import { VAULT_TOOL_SCOPE_DENIED_MSG, assertVaultToolPathAllowed, isFileAllowedForVaultTools, isPathInAllowedVaultFolders } from "../core/vaultScope.js";
@@ -70,6 +70,8 @@ export interface ExecuteOptions {
   startNodeId?: string;
   initialVariables?: Map<string, string | number>;
   vaultToolAllowedFolders?: string[];
+  /** The parent run's decryption state, so content a sub-workflow decrypts is recognized there too. */
+  decryption?: ExecutionContext["decryption"];
   /** Restricts where sub-workflow definitions may be loaded from; unset allows the whole vault. */
   workflowDefinitionRoot?: string;
 }
@@ -107,6 +109,7 @@ export class WorkflowExecutor {
       variables: new Map(input.variables),
       logs: [],
       vaultToolAllowedFolders: options?.vaultToolAllowedFolders,
+      decryption: options?.decryption ?? { used: false },
     };
 
     // Merge initial variables (for retry from error)
@@ -220,17 +223,20 @@ export class WorkflowExecutor {
       return data;
     };
 
+    // Any step after reading an encrypted file can repeat or derive from its content. Write such
+    // a run only to encrypted history, otherwise ask the user to turn that on.
+    const saveHistory = async (status: "completed" | "error") => {
+      if (!historyRecord) return;
+      this.historyManager.completeRecord(historyRecord, status);
+      if (context.decryption?.used && !this.historyManager.canEncrypt()) {
+        new Notice(t("workflow.historyNeedsEncryption", { setting: t("settings.encryptWorkflowHistory") }), 10000);
+        return;
+      }
+      await this.historyManager.saveRecord(historyRecord);
+    };
+
     // Current variables snapshot, captured before each node execution for retry support.
-    // When history is not encrypted, skip snapshots after reading an encrypted file
-    // to avoid leaking decrypted content into unencrypted history files.
     let currentVarsSnapshot: Record<string, string | number> | undefined;
-    let skipSnapshots = false;
-    const historyEncrypted = !!(
-      workflowHost().getHistoryEncryption()?.encryptWorkflowHistory &&
-      workflowHost().getHistoryEncryption()?.publicKey &&
-      workflowHost().getHistoryEncryption()?.encryptedPrivateKey &&
-      workflowHost().getHistoryEncryption()?.salt
-    );
 
     const addHistoryStep = (
       nodeId: string,
@@ -286,10 +292,7 @@ export class WorkflowExecutor {
       // Check for abort signal
       if (options?.abortSignal?.aborted) {
         const abortMsg = "Workflow execution was stopped";
-        if (historyRecord) {
-          this.historyManager.completeRecord(historyRecord, "error");
-          await this.historyManager.saveRecord(historyRecord);
-        }
+        await saveHistory("error");
         cleanupCliSessions();
         throw new Error(abortMsg);
       }
@@ -305,13 +308,9 @@ export class WorkflowExecutor {
       log(node.id, node.type, `Executing node: ${node.type}`);
 
       // Snapshot variables before execution for retry support
-      if (!skipSnapshots) {
-        currentVarsSnapshot = {};
-        for (const [key, value] of context.variables) {
-          currentVarsSnapshot[key] = value;
-        }
-      } else {
-        currentVarsSnapshot = undefined;
+      currentVarsSnapshot = {};
+      for (const [key, value] of context.variables) {
+        currentVarsSnapshot[key] = value;
       }
 
       // Track current node input for error reporting
@@ -380,11 +379,10 @@ export class WorkflowExecutor {
           }
 
           case "ontology": {
-            const result = await handleOntologyNode(node, context, this.app);
+            const result = await handleOntologyNode(node, context, this.app, input => { currentNodeInput = input; });
             options?.abortSignal?.throwIfAborted();
-            const input = { path: result.path, individual: result.individual, concepts: node.properties.concepts };
-            log(node.id, node.type, `Ontology route: ${result.route}`, "success", input, result);
-            addHistoryStep(node.id, node.type, input, result, "success");
+            log(node.id, node.type, `Ontology route: ${result.route}`, "success", currentNodeInput, result);
+            addHistoryStep(node.id, node.type, currentNodeInput, result, "success");
             for (const nextId of getNextNodes(workflow, node.id, result.route).reverse()) {
               stack.push({ nodeId: nextId, iterationCount: 0 });
             }
@@ -702,31 +700,11 @@ export class WorkflowExecutor {
 
             await handleNoteReadNode(node, context, this.app, promptCallbacks);
 
-            // If an encrypted file was read and history is not encrypted,
-            // stop recording snapshots to prevent leaking decrypted content
-            if (!skipSnapshots && !historyEncrypted) {
-              const noteReadResolvedPath = replaceVariables(noteReadPath, context);
-              const noteReadCheckPath = noteReadResolvedPath.endsWith(".md") ? noteReadResolvedPath : `${noteReadResolvedPath}.md`;
-              const noteReadCheckFile = this.app.vault.getAbstractFileByPath(noteReadCheckPath);
-              if (noteReadCheckFile instanceof TFile) {
-                const rawContent = await this.app.vault.read(noteReadCheckFile);
-                if (isEncryptedFile(rawContent)) {
-                  skipSnapshots = true;
-                }
-              }
-            }
-
             const noteReadContent = context.variables.get(noteReadSaveTo);
-            // When an encrypted file was read and history is not encrypted,
-            // mask the output to prevent leaking decrypted content
-            const noteReadIsEncrypted = skipSnapshots && !historyEncrypted;
-            const noteReadOutput = noteReadIsEncrypted ? "(encrypted)" : noteReadContent;
-            const noteReadPreview = noteReadIsEncrypted
-              ? "(encrypted)"
-              : typeof noteReadContent === "string"
-                ? noteReadContent.substring(0, 50) +
-                  (noteReadContent.length > 50 ? "..." : "")
-                : noteReadContent;
+            const noteReadPreview = typeof noteReadContent === "string"
+              ? noteReadContent.substring(0, 50) +
+                (noteReadContent.length > 50 ? "..." : "")
+              : noteReadContent;
             const noteReadInput = { path: replaceVariables(noteReadPath, context) };
             log(
               node.id,
@@ -734,13 +712,13 @@ export class WorkflowExecutor {
               `Note read, saved to ${noteReadSaveTo}: ${noteReadPreview}`,
               "success",
               noteReadInput,
-              noteReadOutput
+              noteReadContent
             );
             addHistoryStep(
               node.id,
               node.type,
               noteReadInput,
-              noteReadOutput,
+              noteReadContent,
               "success"
             );
 
@@ -1119,6 +1097,7 @@ export class WorkflowExecutor {
                 },
                 {
                   vaultToolAllowedFolders: context.vaultToolAllowedFolders,
+                  decryption: context.decryption,
                   // Forward the abort signal so cancelling the parent run (e.g. a
                   // dashboard workflow widget) also interrupts the sub-workflow.
                   abortSignal: options?.abortSignal,
@@ -1436,7 +1415,7 @@ export class WorkflowExecutor {
 
         const errorMessage =
           formatError(error);
-        log(node.id, node.type, `Error: ${errorMessage}`, "error");
+        log(node.id, node.type, `Error: ${errorMessage}`, "error", currentNodeInput);
         addHistoryStep(
           node.id,
           node.type,
@@ -1454,9 +1433,7 @@ export class WorkflowExecutor {
             snapshot[key] = value;
           }
           historyRecord.variablesSnapshot = snapshot;
-
-          this.historyManager.completeRecord(historyRecord, "error");
-          await this.historyManager.saveRecord(historyRecord);
+          await saveHistory("error");
         }
 
         workflowTracing().traceEnd(traceId, {
@@ -1475,10 +1452,7 @@ export class WorkflowExecutor {
     if (totalIterations >= MAX_ITERATIONS) {
       const errorMsg = `Workflow exceeded maximum iterations (${MAX_ITERATIONS})`;
 
-      if (historyRecord) {
-        this.historyManager.completeRecord(historyRecord, "error");
-        await this.historyManager.saveRecord(historyRecord);
-      }
+      await saveHistory("error");
 
       workflowTracing().traceEnd(traceId, {
         metadata: { status: "error", error: errorMsg },
@@ -1493,10 +1467,7 @@ export class WorkflowExecutor {
     }
 
     // Complete and save history
-    if (historyRecord) {
-      this.historyManager.completeRecord(historyRecord, "completed");
-      await this.historyManager.saveRecord(historyRecord);
-    }
+    await saveHistory("completed");
 
     // Convert variables Map to plain object for tracing
     const finalVarsObj: Record<string, string | number> = {};

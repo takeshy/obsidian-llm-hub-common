@@ -226,6 +226,7 @@ export async function handleNoteReadNode(
 
     try {
       content = await decryptFileContent(content, password);
+      if (context.decryption) context.decryption.used = true;
       // Cache the password on success
       cryptoCache.setPassword(password);
     } catch {

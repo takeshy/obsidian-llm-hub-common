@@ -130,6 +130,8 @@ export interface ExecutionContext extends WorkflowHostContext {
   vaultToolAllowedFolders?: string[];
   lastCommandInfo?: LastCommandInfo;
   regenerateInfo?: RegenerateInfo;
+  /** Set once a node decrypts a file. Shared with sub-workflows, so the run is never written to plain-text history. */
+  decryption?: { used: boolean };
 }
 
 export interface ExecutionLog extends WorkflowHostStep {

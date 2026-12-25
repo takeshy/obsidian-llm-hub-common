@@ -38,7 +38,7 @@ export class ExecutionHistoryManager {
    * Check if encryption is available (enabled and has keys)
    * Password is NOT required for encryption - only public key is needed
    */
-  private canEncrypt(): boolean {
+  canEncrypt(): boolean {
     return !!(
       this.encryptionConfig?.encryptWorkflowHistory &&
       this.encryptionConfig.publicKey &&

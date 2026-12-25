@@ -198,7 +198,7 @@ Evaluate a vault ontology locally with onto-ts. No LLM or active chat ontology i
 - **path** (required): Vault-relative .md with a JSON-LD ontology, .jsonld or .json. Supports {{variables}}.
 - **individual** (required): ID of the subject in facts. Supports {{variables}}.
 - **concepts** (required): One fixed concept ID, a comma-separated list or a YAML array of IDs defined by that ontology.
-- **facts** (required): An onto-ts facts object with individuals, JSON text or "{{facts}}". Supply types, values and linked individuals. Preserve numbers and booleans. Omit unknown facts. Only close a property when its list is complete. Tests in the document are ignored.
+- **facts** (required): An onto-ts facts object with individuals, JSON text or "{{facts}}". Supply types, values and linked individuals. Preserve numbers and booleans. To insert a number, boolean, object or array from a variable, write facts as JSON text and leave that placeholder unquoted. Quoted placeholders always become strings, including inside a YAML object. String contents are escaped automatically, so :json is unnecessary. An unquoted variable must hold one complete JSON value, optionally in a \`\`\`json fence. An empty value stops execution. Placeholder names may contain only letters, digits and underscores, with .field or [index] paths and no spaces or nested braces. Omit unknown facts. Only close a property when its list is complete. Tests in the document are ignored.
 - **saveTo** (required without branches): JSON result. Use {{verdict.status}}, {{verdict.route}}, {{verdict.explanation}}, {{verdict.missing}}, {{verdict.citations}}, {{verdict.nextQuestion.question}}, {{verdict.concepts[0].status}} and, for decision tables, {{verdict.decision.outcome}}.
 - **branches** (optional): Map every route to a node ID or "end". For one concept use {entailed: accept, refuted: reject, unknown: ask}. For multiple concepts use each concept ID plus refuted, unknown and ambiguous. Exactly one entailed concept selects its ID. Several give ambiguous. None give unknown if any are unresolved, otherwise refuted. Use route for action selection. Invalid rules or facts and contradictions stop execution.
 - **next** (only without branches): Ordinary next node or "end".
@@ -212,6 +212,11 @@ Evaluate a vault ontology locally with onto-ts. No LLM or active chat ontology i
   facts: {individuals: {order: {types: [Order], values: {total: 4500}}}}
   saveTo: verdict
   branches: {entailed: accept, refuted: reject, unknown: ask}
+\`\`\`
+
+With variables, for example total as a number and memo as text:
+\`\`\`yaml
+  facts: '{"individuals":{"order":{"types":["Order"],"values":{"total":{{order.total}},"memo":"{{order.memo}}"}}}}'
 \`\`\`
 
 #### while

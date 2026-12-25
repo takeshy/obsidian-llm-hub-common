@@ -466,7 +466,7 @@ export class WorkflowSelectorModal extends Modal {
       }
 
       // Arrow to next node (if not last and not branch node)
-      if (nextNode && !isBranchNode) {
+      if (nextNode && !isBranchNode && !hasNamedBranches(node)) {
         nodeWrapper.createDiv({ cls: cls("workflow-node-arrow") });
       }
     }

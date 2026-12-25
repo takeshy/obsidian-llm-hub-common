@@ -659,6 +659,7 @@ export const ja = {
   "workflow.branchNext": "(次へ)",
   "workflow.browseAllWorkflows": "全ワークフローを参照...",
   "workflow.completedSuccessfully": "ワークフローが正常に完了しました",
+  "workflow.historyNeedsEncryption": "暗号化ファイルを読み込んだため、この実行の履歴は保存しませんでした。履歴を残すには、設定の「{{setting}}」をオンにしてください。",
   "workflow.configureEventTriggers": "このワークフローのイベントトリガーを設定",
   "workflow.createHintSkill": "**スキル**: 会話内容がスキルの説明と合致したときに、チャットアシスタントが必要に応じて呼び出せる指示とワークフローのセット。",
   "workflow.createHintWorkflow": "**ワークフロー**: 決められた処理を自動化する仕組み。Workflow / skill パネルやホットキーから手動で実行します。",
