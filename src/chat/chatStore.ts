@@ -185,17 +185,16 @@ export async function decryptChat(
   chatId: string,
   password: string,
 ): Promise<{ messages: Message[]; createdAt: number; cliSession?: CliSessionInfo; autoSaveDisabledByGrounding?: boolean }> {
-  // Try .md.encrypted first, then fall back to .md
+  // Like readChatHistories, use the adapter because the vault index skips dot-folders.
+  const { adapter } = host.app.vault;
   const basePath = chatFilePath(host, chatId);
-  let file = host.app.vault.getAbstractFileByPath(`${basePath}.encrypted`);
-  if (!(file instanceof TFile)) {
-    file = host.app.vault.getAbstractFileByPath(basePath);
-  }
-  if (!(file instanceof TFile)) {
-    throw new Error("Chat file not found");
+  let path = `${basePath}.encrypted`;
+  if (!(await adapter.exists(path))) {
+    path = basePath;
+    if (!(await adapter.exists(path))) throw new Error("Chat file not found");
   }
 
-  const content = await host.app.vault.read(file);
+  const content = await adapter.read(path);
   if (!isEncryptedFile(content)) {
     throw new Error("Invalid encrypted content");
   }

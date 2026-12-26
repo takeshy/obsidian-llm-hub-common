@@ -1,11 +1,14 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { TFile } from "obsidian";
+import { encryptPrivateKey, generateKeyPair } from "../core/crypto.js";
+import { cryptoCache } from "../core/cryptoCache.js";
 import type { Message } from "../core/message.js";
 import type { ChatHistory } from "./chatUtils.js";
 import {
   chatFilePath,
   chatNoteFileName,
   chatTitleFromMessages,
+  decryptChat,
   ensureFolderExists,
   mergeChatHistory,
   readChatHistories,
@@ -56,6 +59,7 @@ beforeEach(() => {
     app: {
       vault: {
         adapter,
+        read: (file: TFile) => adapter.read(file.path),
         getAbstractFileByPath: (path: string) => {
           if (!tracked.has(path)) return null;
           const file = new TFile();
@@ -116,6 +120,44 @@ describe("chatStore", () => {
     expect(histories[0].title).toBe("hello");
     expect(histories[0].createdAt).toBe(42);
     expect(histories[0].messages.map(m => m.content)).toEqual(["hello", "hi"]);
+  });
+
+  describe("decryptChat", () => {
+    afterEach(() => cryptoCache.clear());
+
+    async function saveEncryptedChat() {
+      const { publicKey, privateKey } = await generateKeyPair();
+      const keys = await encryptPrivateKey(privateKey, "password");
+      host.getEncryption = () => ({ encryptChatHistory: true, publicKey, ...keys });
+      await writeChatFile(host, [msg("hello")], "chat_1", 42);
+      return chatFilePath(host, "chat_1");
+    }
+
+    it.each([".LLMHub", "AI/chats"])("reopens encrypted history in %s", async (folder) => {
+      host.getChatHistoryFolder = () => folder;
+      const base = await saveEncryptedChat();
+      if (!folder.startsWith(".")) tracked.add(`${base}.encrypted`);
+      const [history] = await readChatHistories(host);
+      expect(history).toMatchObject({ id: "chat_1", isEncrypted: true, messages: [] });
+      // Prefer the encrypted file even if an older plaintext copy still exists.
+      adapter.files.set(base, "old copy");
+      const parsed = await decryptChat(host, history.id, "password");
+      expect(parsed.createdAt).toBe(42);
+      expect(parsed.messages.map(m => m.content)).toEqual(["hello"]);
+    });
+
+    it("falls back to encrypted content stored under .md", async () => {
+      host.getChatHistoryFolder = () => ".LLMHub";
+      const base = await saveEncryptedChat();
+      await adapter.write(base, await adapter.read(`${base}.encrypted`));
+      await adapter.remove(`${base}.encrypted`);
+      const parsed = await decryptChat(host, "chat_1", "password");
+      expect(parsed.messages[0].content).toBe("hello");
+    });
+
+    it("reports a missing chat when neither file exists", async () => {
+      await expect(decryptChat(host, "missing", "password")).rejects.toThrow("Chat file not found");
+    });
   });
 
   it("reads nothing when history is turned off", async () => {
