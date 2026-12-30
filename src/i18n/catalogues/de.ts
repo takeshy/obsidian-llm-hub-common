@@ -855,6 +855,7 @@ export const de = {
   "input.ragTargetFolders": "Zielordner",
   "input.ragTargetFolders.placeholder": "z.B. notes, projects, docs",
   "input.reasoningEffort": "Denkstufe",
+  "input.insertAttachmentReference": "Anhangsverweis einfügen",
   "input.removeAttachment": "Anhang entfernen",
   "input.searchNone": "Suche: Keine",
   "input.selectionVariable": "Ausgewählter Text im Editor",

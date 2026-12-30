@@ -230,7 +230,7 @@ export function buildGeminiInteractionInput(message: Message): string | GeminiIn
       contents.push({ type, data: attachment.data, mime_type: attachment.mimeType });
     } else if (attachment.data) {
       try {
-        contents.push({ type: "text", text: `[File: ${attachment.name}]\n${atob(attachment.data)}` });
+        contents.push({ type: "text", text: `[File: ${attachment.name}]\n${new TextDecoder().decode(Uint8Array.from(atob(attachment.data), c => c.charCodeAt(0)))}` });
       } catch {
         contents.push({ type: "text", text: `[File: ${attachment.name}]` });
       }

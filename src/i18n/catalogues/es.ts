@@ -855,6 +855,7 @@ export const es = {
   "input.ragTargetFolders": "Carpetas objetivo",
   "input.ragTargetFolders.placeholder": "ej. notes, projects, docs",
   "input.reasoningEffort": "Nivel de razonamiento",
+  "input.insertAttachmentReference": "Insertar referencia al archivo adjunto",
   "input.removeAttachment": "Eliminar adjunto",
   "input.searchNone": "Búsqueda: Ninguna",
   "input.selectionVariable": "Texto seleccionado en el editor",

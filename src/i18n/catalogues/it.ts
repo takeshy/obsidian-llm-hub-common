@@ -855,6 +855,7 @@ export const it = {
   "input.ragTargetFolders": "Cartelle di destinazione",
   "input.ragTargetFolders.placeholder": "es. notes, projects, docs",
   "input.reasoningEffort": "Livello di ragionamento",
+  "input.insertAttachmentReference": "Inserisci riferimento all’allegato",
   "input.removeAttachment": "Rimuovi allegato",
   "input.searchNone": "Ricerca: Nessuna",
   "input.selectionVariable": "Testo selezionato nell'editor",

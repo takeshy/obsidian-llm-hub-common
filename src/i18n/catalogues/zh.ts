@@ -855,6 +855,7 @@ export const zh = {
   "input.ragTargetFolders": "目标文件夹",
   "input.ragTargetFolders.placeholder": "例如 notes, projects, docs",
   "input.reasoningEffort": "思考级别",
+  "input.insertAttachmentReference": "插入附件引用",
   "input.removeAttachment": "移除附件",
   "input.searchNone": "搜索：无",
   "input.selectionVariable": "编辑器中选中的文本",

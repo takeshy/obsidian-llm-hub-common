@@ -154,15 +154,35 @@ export function MessageContent({ classPrefix: p, contentRef, thinking, thinkingL
 }
 
 /** `open` is set for attachments that lead somewhere, such as a RAG source note. */
-export interface AttachmentDisplay { type: string; name: string; open?: { title: string; onOpen: () => void } }
+export interface AttachmentDisplay extends Pick<Attachment, "reference" | "name"> {
+  type: string;
+  open?: { title: string; onOpen: () => void };
+}
 const attachmentIcons: Record<string, string> = { image: "🖼️", pdf: "📄", text: "📃", audio: "🎵", video: "🎬" };
-export function Attachments({ classPrefix: p, attachments, pending, removeLabel, onRemove }: StyleProps & { attachments?: readonly AttachmentDisplay[]; pending?: boolean; removeLabel?: string; onRemove?: (index: number) => void }) {
+export function Attachments({ classPrefix: p, attachments, pending, removeLabel, onRemove, onInsertReference }: StyleProps & {
+  attachments?: readonly AttachmentDisplay[];
+  pending?: boolean;
+  removeLabel?: string;
+  onRemove?: (index: number) => void;
+  onInsertReference?: (reference: string) => void;
+}) {
   if (!attachments?.length) return null;
   const itemClass = `${p}-${pending ? "pending-" : ""}attachment`;
-  return <div className={`${itemClass}s`}>{attachments.map((item, index) => <span key={index} className={[itemClass, item.open && `${p}-clickable`].filter(Boolean).join(" ")} onClick={item.open?.onOpen} title={item.open?.title}>
-    {attachmentIcons[item.type]} {item.name}
-    {onRemove && <button className={`${itemClass}-remove`} onClick={(event) => { event.stopPropagation(); onRemove(index); }} title={removeLabel}>×</button>}
-  </span>)}</div>;
+  return <div className={`${itemClass}s`}>{attachments.map((item, index) => {
+    const { reference } = item;
+    const insert = reference && onInsertReference ? () => onInsertReference(reference) : undefined;
+    const label = <>{attachmentIcons[item.type]} {reference && `${reference} `}{item.name}</>;
+    return <span key={index} className={[itemClass, (item.open || insert) && `${p}-clickable`].filter(Boolean).join(" ")}
+      onClick={item.open?.onOpen} title={item.open?.title}>
+      {insert && !item.open
+        ? <span role="button" tabIndex={0} title={t("input.insertAttachmentReference")} onClick={insert}
+            onKeyDown={event => {
+              if (event.key === "Enter" || event.key === " ") { event.preventDefault(); insert(); }
+            }}>{label}</span>
+        : label}
+      {onRemove && <button className={`${itemClass}-remove`} onClick={(event) => { event.stopPropagation(); onRemove(index); }} title={removeLabel}>×</button>}
+    </span>;
+  })}</div>;
 }
 
 export interface TokenUsage { inputTokens?: number; outputTokens?: number; thinkingTokens?: number; totalCost?: number }
@@ -177,6 +197,7 @@ export function UsageInfo({ classPrefix: p, isUser, isStreaming, elapsedMs, usag
 
 export interface ComposerProps extends StyleProps {
   textareaRef: Ref<HTMLTextAreaElement>;
+  attachments?: readonly Pick<Attachment, "reference">[];
   textarea: TextareaHTMLAttributes<HTMLTextAreaElement>;
   onSelectionHover?: () => (() => void) | void;
   isLoading: boolean; isCompacting?: boolean; canSend: boolean;
@@ -198,13 +219,15 @@ export interface ComposerProps extends StyleProps {
     onInsert: (text: string) => void;
   };
 }
-export function Composer({ classPrefix: p, textareaRef, textarea, onSelectionHover, isLoading, isCompacting, canSend, onSend, onStop, sendLabel, stopLabel, compactingLabel, contextToggle, collapse, expand, voiceSubmit, voiceConversation }: ComposerProps) {
+export function Composer({ classPrefix: p, textareaRef, textarea, attachments, onSelectionHover, isLoading, isCompacting, canSend, onSend, onStop, sendLabel, stopLabel, compactingLabel, contextToggle, collapse, expand, voiceSubmit, voiceConversation }: ComposerProps) {
   const [expanded, setExpanded] = useState(false);
   // Reveal the response when a send starts, including keyboard and voice sends.
   useEffect(() => {
     if (isLoading) setExpanded(false);
   }, [isLoading]);
   const { onPaste, onChange, ...textareaProps } = textarea;
+  const value = typeof textarea.value === "string" ? textarea.value : "";
+  const references = attachments?.flatMap(file => file.reference && value.includes(file.reference) ? [file.reference] : []) ?? [];
   return <div className={`${p}-composer${expanded ? ` ${p}-input-modal` : ""}`} role={expanded ? "dialog" : undefined} aria-modal={expanded ? "true" : undefined}>
     <div className={`${p}-composer-panel${expanded ? ` ${p}-input-modal-panel` : ""}`}>
     <textarea ref={textareaRef} className={`${p}-input${expanded ? ` ${p}-input-expanded` : ""}`} rows={expanded ? 12 : 3} {...textareaProps} onChange={event => {
@@ -253,8 +276,8 @@ export function Composer({ classPrefix: p, textareaRef, textarea, onSelectionHov
       }
       onPaste?.(event);
     }} />
-    {onSelectionHover && typeof textarea.value === "string" && textarea.value.includes(SELECTION_TOKEN) &&
-      <ComposerSelectionHighlight classPrefix={p} value={textarea.value} expanded={expanded} onHover={onSelectionHover} />}
+    {((onSelectionHover && value.includes(SELECTION_TOKEN)) || references.length > 0) &&
+      <ComposerSelectionHighlight classPrefix={p} value={value} expanded={expanded} onHover={onSelectionHover} references={references} />}
     <div className={`${p}-send-buttons`}>
       {!expanded && voiceConversation?.available && <button
         className={[`${p}-mic-btn`, voiceConversation.active && `${p}-mic-btn-active`].filter(Boolean).join(" ")}

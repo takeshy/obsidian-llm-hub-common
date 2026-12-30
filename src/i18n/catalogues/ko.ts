@@ -855,6 +855,7 @@ export const ko = {
   "input.ragTargetFolders": "대상 폴더",
   "input.ragTargetFolders.placeholder": "예: notes, projects, docs",
   "input.reasoningEffort": "사고 수준",
+  "input.insertAttachmentReference": "첨부 파일 참조 삽입",
   "input.removeAttachment": "첨부 파일 제거",
   "input.searchNone": "검색: 없음",
   "input.selectionVariable": "편집기에서 선택한 텍스트",

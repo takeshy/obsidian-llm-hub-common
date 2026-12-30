@@ -1145,6 +1145,7 @@ export const ja = {
   "input.ragTargetFolders": "対象フォルダ",
   "input.ragTargetFolders.placeholder": "例：notes, projects, docs",
   "input.reasoningEffort": "思考レベル",
+  "input.insertAttachmentReference": "添付ファイルの参照を挿入",
   "input.removeAttachment": "添付ファイルを削除",
   "input.searchNone": "検索: なし",
   "input.selectionVariable": "エディタで選択したテキスト",

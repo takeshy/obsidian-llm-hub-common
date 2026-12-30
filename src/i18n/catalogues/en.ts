@@ -1145,6 +1145,7 @@ export const en = {
   "input.ragTargetFolders": "Target folders",
   "input.ragTargetFolders.placeholder": "e.g. notes, projects, docs",
   "input.reasoningEffort": "Thinking level",
+  "input.insertAttachmentReference": "Insert attachment reference",
   "input.removeAttachment": "Remove attachment",
   "input.searchNone": "Search: none",
   "input.selectionVariable": "Selected text in editor",

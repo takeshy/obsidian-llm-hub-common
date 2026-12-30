@@ -14,10 +14,33 @@ export function formatComposerMention(value: string, kind: "variable" | "mention
 }
 
 /** Copies for provider requests; display and saved messages retain their content. */
-export function messagesForModel(messages: Message[]): Message[] {
-  return messages.map(message => message.llmContent === undefined
-    ? message
-    : { ...message, content: message.llmContent });
+export function messagesForModel(messages: Message[], options?: { inlineTextAttachments?: boolean }): Message[] {
+  return messages.map(message => {
+    const text = message.llmContent ?? message.content;
+    const files = message.role === "user" ? message.attachments : undefined;
+    if (!files?.some(file => file.reference)) {
+      return message.llmContent === undefined ? message : { ...message, content: text };
+    }
+
+    // Providers group media differently and often omit image names. Count the
+    // actual order within each kind, including unlabelled items of that kind.
+    const counts = new Map<string, number>();
+    const legend: string[] = [];
+    const inline: string[] = [];
+    for (const file of files) {
+      const position = (counts.get(file.type) ?? 0) + 1;
+      counts.set(file.type, position);
+      if (!file.reference) continue;
+      legend.push(`${file.reference} = ${file.type} #${position} (${JSON.stringify(file.name)})`);
+      // OpenAI and Anthropic only encode images and PDFs as media parts.
+      if (options?.inlineTextAttachments && file.type === "text") {
+        const bytes = Uint8Array.from(atob(file.data), char => char.charCodeAt(0));
+        inline.push(`${file.reference}\n${new TextDecoder().decode(bytes)}`);
+      }
+    }
+    const content = [text, `Attachment references for this message (by type, in attachment order):\n${legend.join("\n")}`, ...inline].join("\n\n");
+    return { ...message, content, llmContent: content };
+  });
 }
 
 function normalizeFileMentions(app: App, content: string): string {

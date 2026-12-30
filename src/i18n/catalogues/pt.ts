@@ -855,6 +855,7 @@ export const pt = {
   "input.ragTargetFolders": "Pastas alvo",
   "input.ragTargetFolders.placeholder": "ex. notes, projects, docs",
   "input.reasoningEffort": "Nível de raciocínio",
+  "input.insertAttachmentReference": "Inserir referência ao anexo",
   "input.removeAttachment": "Remover anexo",
   "input.searchNone": "Pesquisa: Nenhuma",
   "input.selectionVariable": "Texto selecionado no editor",

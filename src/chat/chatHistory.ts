@@ -54,7 +54,7 @@ export async function messagesToMarkdown(
 
 		// Attachments
 		if (msg.attachments && msg.attachments.length > 0) {
-			md += `> Attachments: ${msg.attachments.map(a => `${a.name}`).join(", ")}\n\n`;
+			md += `> Attachments: ${msg.attachments.map(a => a.reference ? `${a.reference} ${a.name}` : a.name).join(", ")}\n\n`;
 		}
 
 		// Tools used

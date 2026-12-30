@@ -1,3 +1,4 @@
+import { ATTACHMENT_TOKEN } from "../chat/useAttachmentDraft.js";
 import { useLayoutEffect, useRef } from "preact/compat";
 
 export const SELECTION_TOKEN = "{selection}";
@@ -6,11 +7,12 @@ interface Props {
   classPrefix: string;
   value: string;
   expanded: boolean;
-  onHover: () => (() => void) | void;
+  references: string[];
+  onHover?: () => (() => void) | void;
 }
 
 /** Highlight the token without intercepting clicks, caret placement or text selection. */
-export function ComposerSelectionHighlight({ classPrefix, value, expanded, onHover }: Props) {
+export function ComposerSelectionHighlight({ classPrefix, value, expanded, onHover, references }: Props) {
   const layerRef = useRef<HTMLDivElement>(null);
   const hoverCallback = useRef(onHover);
   useLayoutEffect(() => { hoverCallback.current = onHover; }, [onHover]);
@@ -32,12 +34,12 @@ export function ComposerSelectionHighlight({ classPrefix, value, expanded, onHov
     };
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType === "touch" || event.buttons) { clearHover(); return; }
-      const target = Array.from(layer.children).find(mark => Array.from(mark.getClientRects()).some(rect =>
+      const target = Array.from(layer.querySelectorAll("[data-selection]")).find(mark => Array.from(mark.getClientRects()).some(rect =>
         event.clientX >= rect.left && event.clientX < rect.right && event.clientY >= rect.top && event.clientY < rect.bottom));
       if (target === hovered) return;
       clearHover();
       hovered = target;
-      if (target) timer = win.setTimeout(() => { dismiss = hoverCallback.current(); }, 300);
+      if (target) timer = win.setTimeout(() => { dismiss = hoverCallback.current?.(); }, 300);
     };
 
     // Match the textarea's content box, including space taken by its scrollbar.
@@ -79,8 +81,10 @@ export function ComposerSelectionHighlight({ classPrefix, value, expanded, onHov
   }, [value, expanded]);
 
   return <div ref={layerRef} className={`${classPrefix}-selection-layer`} aria-hidden="true">
-    {value.split(/(\{selection\})/g).map((part, index) => part === SELECTION_TOKEN
-      ? <span key={index} className={`${classPrefix}-selection-token`}>{part}</span> : part)}
+    {value.split(new RegExp(`(\\{selection\\}|${ATTACHMENT_TOKEN.source})`, "g")).map((part, index) =>
+      (part === SELECTION_TOKEN && onHover) || references.includes(part)
+        ? <span key={index} data-selection={part === SELECTION_TOKEN ? "true" : undefined}
+            className={`${classPrefix}-selection-token`}>{part}</span> : part)}
     {"\u200b"}
   </div>;
 }

@@ -59,6 +59,8 @@ export interface ToolResult {
 }
 
 export interface Attachment {
+  /** Stable within a user message, assigned only to direct composer attachments. */
+  reference?: string;
   name: string;
   type: "image" | "pdf" | "text" | "audio" | "video";
   mimeType: string;

@@ -855,6 +855,7 @@ export const fr = {
   "input.ragTargetFolders": "Dossiers cibles",
   "input.ragTargetFolders.placeholder": "ex. notes, projects, docs",
   "input.reasoningEffort": "Niveau de réflexion",
+  "input.insertAttachmentReference": "Insérer la référence de la pièce jointe",
   "input.removeAttachment": "Supprimer la pièce jointe",
   "input.searchNone": "Recherche : Aucune",
   "input.selectionVariable": "Texte sélectionné dans l'éditeur",
