@@ -6,7 +6,7 @@ export const GEMINI_DECISION_MODEL = "gemini-decision-2";
 export function upgradeGeminiDecisionModel(model: string): string {
   return model.replace(/^(api:[^:]+:)?gemini-decision-1$/, `$1${GEMINI_DECISION_MODEL}`);
 }
-const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
+const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/v1/decisions";
 const JEV_MODEL = "~typesafe/jev-latest";
 const TYPESAFE_DECISIONS_URL = "https://api.typesafe.ai/v1/systemone";
 const TYPESAFE_JEV_MODEL = "jev-latest";
@@ -23,6 +23,17 @@ export type DecisionQuestions = Record<string, DecisionDefinition & { instructio
 export type DecisionResults = Record<string, DecisionValue>;
 export type DecisionResult = DecisionValue | DecisionResults;
 export interface DecisionRequestConfig { provider: "gemini" | "jev" | "openrouter"; apiKey: string; fetchImpl: typeof fetch }
+
+export type DecisionAnswer = { type: "choice"; choice: string; confidence?: number; probabilities?: Record<string, number> }
+  | { type: "boolean"; boolean: boolean }
+  | { type: "score"; score: number }
+  | { type: "noul"; noul: number };
+export type DecisionAnswers = Record<string, DecisionAnswer>;
+
+function probability(value: unknown): number {
+  if (typeof value === "number" && value >= 0 && value <= 1) return value;
+  throw new Error("Invalid decision probability");
+}
 
 
 export function parseDecisionDefinition(type: string = "boolean", criteria?: unknown): DecisionDefinition {
@@ -82,6 +93,19 @@ export async function requestDecisions(
   config: DecisionRequestConfig,
   signal?: AbortSignal,
 ): Promise<DecisionResults> {
+  const answers = await requestDecisionAnswers(input, definitions, config, signal);
+  return Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name,
+    answer.type === "choice" ? answer.choice : answer.type === "boolean" ? answer.boolean :
+      answer.type === "score" ? answer.score : answer.noul]));
+}
+
+/** Keep validated choice scores for callers that need to abstain on uncertain results. */
+export async function requestDecisionAnswers(
+  input: string,
+  definitions: DecisionQuestions,
+  config: DecisionRequestConfig,
+  signal?: AbortSignal,
+): Promise<DecisionAnswers> {
   signal?.throwIfAborted();
   if (!config.apiKey.trim()) throw new Error("Decision API key is not configured");
   definitions = parseDecisionQuestions(definitions);
@@ -108,7 +132,7 @@ export async function requestDecisions(
     signal?.addEventListener("abort", cancel, { once: true });
   });
 
-  const run = async (): Promise<DecisionResults> => {
+  const run = async (): Promise<DecisionAnswers> => {
     const request = config.fetchImpl;
     for (let attempt = 0; attempt < 3; attempt++) {
       controller.signal.throwIfAborted();
@@ -137,26 +161,29 @@ export async function requestDecisions(
       }
       if (!response.ok) throw new Error(`Decision request failed: HTTP ${response.status}`);
       const payload: unknown = await response.json();
-      const answers = (payload as { answers?: Record<string, { type?: unknown; choice?: unknown; score?: unknown; noul?: unknown }> } | null)?.answers;
-      const results: DecisionResults = Object.fromEntries(Object.entries(definitions).map(([name, definition]) => {
+      const answers = (payload as { answers?: Record<string, { type?: unknown; choice?: unknown; score?: unknown; noul?: unknown;
+        confidence?: unknown; probabilities?: Record<string, unknown> }> } | null)?.answers;
+      const results = Object.fromEntries(Object.entries(definitions).map(([name, definition]): [string, DecisionAnswer] => {
         const answer = answers && Object.prototype.hasOwnProperty.call(answers, name) ? answers[name] : undefined;
-        let result: unknown;
         if (definition.type === "boolean") {
           if (answer?.type !== "choice" || (answer.choice !== "true" && answer.choice !== "false")) {
             throw new Error(`Decision API returned an invalid or incomplete choice for ${name}`);
           }
-          result = answer.choice === "true";
-        } else if (definition.type === "score") {
-          if (answer?.type !== "score") throw new Error(`Decision API returned an invalid or incomplete score for ${name}`);
-          result = answer.score;
-        } else if (definition.type === "noul") {
-          if (answer?.type !== "noul") throw new Error(`Decision API returned an invalid or incomplete noul for ${name}`);
-          result = answer.noul;
-        } else {
-          if (answer?.type !== "choice") throw new Error(`Decision API returned an invalid or incomplete choice for ${name}`);
-          result = answer.choice;
+          return [name, { type: "boolean", boolean: answer.choice === "true" }];
         }
-        validateDecisionValue(result, definition);
+        if (answer?.type !== definition.type) throw new Error(`Decision API returned an invalid or incomplete ${definition.type} for ${name}`);
+        const value = answer[definition.type];
+        validateDecisionValue(value, definition);
+        if (definition.type === "score") return [name, { type: "score", score: value as number }];
+        if (definition.type === "noul") return [name, { type: "noul", noul: value as number }];
+        const choice = value as string;
+        const result: DecisionAnswer = { type: "choice", choice };
+        if (answer.confidence !== undefined) result.confidence = probability(answer.confidence);
+        if (answer.probabilities !== undefined) {
+          result.probabilities = Object.fromEntries(Object.keys(definition.criteria)
+            .filter(key => Object.prototype.hasOwnProperty.call(answer.probabilities, key))
+            .map(key => [key, probability(answer.probabilities![key])]));
+        }
         return [name, result];
       }));
       controller.signal.throwIfAborted();

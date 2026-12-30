@@ -56,3 +56,4 @@ export * from "./hybridSearch.js";
 export * from "./chunkBm25Index.js";
 
 export * from "./decision.js";
+export * from "./decisionIntegration.js";

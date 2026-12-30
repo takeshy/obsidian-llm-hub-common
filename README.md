@@ -8,6 +8,15 @@ plugin discovery.
 - **Documentation**: [English](https://takeshy.github.io/obsidian-llm-hub-common/#/) · [日本語](https://takeshy.github.io/obsidian-llm-hub-common/#/ja/)
 - **Ontology Guide**: [English](https://takeshy.github.io/obsidian-llm-hub-common/#/guides/ontology) · [日本語](https://takeshy.github.io/obsidian-llm-hub-common/#/ja/guides/ontology)
 
+## Decision integrations
+
+Hosts can add `createDecisionCapabilities(host, getAccounts, getTransport)` from the core entry point to an existing protocol v1 integration. Consumers can check for both optional methods before using them.
+
+- `listDecisionModels()` returns the IDs and display names of accounts with a configured key. Use stable IDs that distinguish services and accounts.
+- `requestDecisions({ modelId, input, questions, abortSignal })` resolves the same account again at send time. It returns validated named answers, including available choice probabilities and confidence. An unavailable model fails without switching accounts. Unloading the host cancels pending requests.
+
+Hosts keep API keys and transport configuration private. The standalone core function `requestDecisions(input, questions, config, signal)` still returns scalar values for workflow and chat callers. Use `requestDecisionAnswers` for typed answers.
+
 ## Ownership
 
 Every piece of chat UI belongs here. If the shared stylesheet styles it, this library renders it:
